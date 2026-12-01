@@ -315,3 +315,26 @@ showed nothing while pi-subagents reported `4/4 running`.
   promise a nameplate — `the fleet section is a dotted rule then the rows —
   no label, no closing rule` RED→GREEN, suite 163/163; prettier and tsc
   clean; calm smoke OK.
+
+## Round 8 (audit lanes, 2026-12-01): lease hygiene and the fit check's lead
+
+- Finding (scout lane): `finish()` untracked the status timeout without
+  clearing it, so a phantom `timeout` settled one second after every
+  successful read and armed a lease — one RPC every ~31 s forever, even with
+  no rows on screen; `settle` lacked a once-only guard; `session_start` never
+  stopped a previous feed, so a session that starts without a shutdown stacks
+  `ready` listeners.
+- Final: fixed — `finish` clears the timeout, `settle` settles once, and
+  `session_start` stops any previous feed before starting a new one. Lease
+  smoke and calm smoke green; suite 164/164.
+- Finding (reviewer lane, P1): the identity law's fit check budgeted the band
+  line against `subjectRoom`, but the row fit also pays the 10-cell chip
+  lead, so a lone 20–29-character word at width 50 was still cut beside the
+  cluster.
+- Final: fixed — the fit check is `visibleWidth(line 1) <= subjectRoom −
+  lead.width` — `the fit check pays the chip lead …` RED→GREEN; suite 164/164.
+- Final: minor (deferred, reviewer lane P2): `fitWithoutDanglingSeparator`
+  strips a trailing `›` only in the cluster-less render — a pre-existing
+  asymmetry of the dangling-separator strip.
+- Verdicts: two leases impossible (single slot); a lease firing mid-read
+  folds into the queued read; no cleared-but-live row.

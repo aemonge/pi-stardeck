@@ -1735,3 +1735,13 @@ test('the cluster renders only when the subject is identical with and without it
   assert.ok((lines[0] ?? '').includes('alpha beta gamma'));
   assert.equal((lines[0] ?? '').includes('GPT-5.6 Sol'), false, 'the cluster yields');
 });
+
+test('the fit check pays the chip lead: a lone 20–29-char word is never cut beside the cluster', () => {
+  // Reviewer lane: subjectRoom budgets the band line, but the row fit also
+  // pays the 10-cell lead — the word must win, the cluster must yield.
+  const state = titleFixture({ title: { ...IDLE_TITLE, subject: 'x'.repeat(29) } });
+  const [line] = renderHeaderDeck(state, 50, plainTheme as never).map(plain);
+  assert.equal(line?.includes('…'), false, 'never cut for chrome');
+  assert.ok((line ?? '').includes('x'.repeat(29)));
+  assert.equal((line ?? '').includes('GPT-5.6 Sol'), false, 'the cluster yields');
+});

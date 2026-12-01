@@ -675,15 +675,15 @@ export function renderHeaderDeck(
     // without it — no word lost (bandWrap caps at two lines and drops the
     // tail silently), no extra line, and no cut on line 1 by the row fit.
     const whole = titleBandLines(state, boundedWidth, theme, lead);
-    const fitted = truncateToWidth(
-      focusLines[0] ?? '',
-      Math.max(0, boundedWidth - visibleWidth(engineRight) - 1),
-      '…',
-    );
+    // wrapFocus leaves an over-wide lone word untruncated, so the test is
+    // whether line 1 fits the room the row fit will give it — the chip lead
+    // included.
+    const fits =
+      visibleWidth(focusLines[0] ?? '') <= Math.max(0, subjectRoom - lead.width);
     const intact =
       focusLines.length === whole.length &&
       focusLines.every((line, index) => line === whole[index]) &&
-      visibleWidth(fitted) >= visibleWidth(focusLines[0] ?? '');
+      fits;
     if (!intact) {
       focusLines = whole;
       engineRight = '';

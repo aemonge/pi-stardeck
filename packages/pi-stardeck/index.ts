@@ -261,6 +261,9 @@ export default function galacticaContextHeader(
     const finish = (): void => {
       if (done) return;
       done = true;
+      // A settled read owns no timer: a stray timeout one second after a
+      // successful read would arm a lease and re-read forever (scout lane).
+      clearTimeout(timeout);
       const index = fleetStops.indexOf(closeTimeout);
       if (index >= 0) fleetStops.splice(index, 1);
       fleetStatusInFlight = false;
@@ -270,6 +273,7 @@ export default function galacticaContextHeader(
       }
     };
     const settle = (rows: FleetRow[], status: string, note: string): void => {
+      if (done) return;
       if (generation !== sessionGeneration) {
         finish();
         return;
@@ -615,7 +619,9 @@ export default function galacticaContextHeader(
       return renderWarningLine(deckState(), width, theme);
     };
 
-    // Both surfaces read the same rows, so both start the feed.
+    // Both surfaces read the same rows, so both start the feed — after any
+    // previous feed is stopped, in case a session starts without a shutdown.
+    stopFleetFeed();
     startFleetFeed();
 
     if (editorDeckSurface) {
