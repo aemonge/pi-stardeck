@@ -27,7 +27,7 @@ const AGENT_MAX = 40;
 const CLASS_COLUMN = 34;
 
 // Glyphs: the agent lead reuses the deck's model glyph; the class icons are
-// the deck's edit icon plus Human-swappable picks (fleet-preview.sh).
+// the deck's edit icon plus Human-swappable picks.
 const AGENT_ICON = '󰚩';
 const TOKENS_ICON = '󰆆';
 const ATTENTION_ICON = '󰱱';
@@ -121,33 +121,38 @@ function activityCounts(source: Record<string, unknown>, row: FleetRow): void {
   if (toolCount !== undefined) row.toolCount = toolCount;
 }
 
-/** `asyncSnapshot.runs[]` → rows. Only `queued`/`running` roots are live;
- * workflow children are not rendered in this slice. */
+/** `asyncSnapshot.runs[]` → rows. Live means `queued`/`running`, plus a
+ * `paused` run awaiting the Human (a workflow child that detached through
+ * `contact_supervisor`); any other paused run is finalized and belongs to
+ * the transcript. Workflow children are not rendered in this slice. */
 export function parseFleetSnapshot(snapshot: unknown): FleetRow[] {
   if (!isRecord(snapshot) || !Array.isArray(snapshot.runs)) return [];
   const rows: FleetRow[] = [];
   for (const run of snapshot.runs) {
     if (!isRecord(run)) continue;
-    if (run.state !== 'running' && run.state !== 'queued') continue;
     const activity = isRecord(run.activity) ? run.activity : {};
+    const attention = activity.state === 'needs_attention';
+    const live =
+      run.state === 'running' ||
+      run.state === 'queued' ||
+      (run.state === 'paused' && attention);
+    if (!live) continue;
     const row: FleetRow = {
       agent: label(run.label) ?? 'subagent',
       async: true,
-      attention: activity.state === 'needs_attention',
+      attention,
     };
     const toolClass = fleetToolClass(activity.currentTool);
     if (toolClass) row.toolClass = toolClass;
     activityCounts(activity, row);
-    const tokens = count(run.tokens);
-    if (tokens !== undefined) row.tokens = tokens;
     rows.push(row);
   }
   return rows;
 }
 
 /** Foreground `details.progress[]` → rows. Reads `agent`, `status`,
- * `recentTools[].tool`, `toolCount`, `tokens` — never `task`, `recentOutput*`,
- * or `currentToolArgs`. */
+ * `currentTool`, `recentTools[].tool`, `toolCount`, `tokens` — never `task`,
+ * `recentOutput*`, or `currentToolArgs`. */
 export function parseFleetProgress(progress: unknown): FleetRow[] {
   if (!Array.isArray(progress)) return [];
   const rows: FleetRow[] = [];
@@ -160,7 +165,11 @@ export function parseFleetProgress(progress: unknown): FleetRow[] {
       attention: false,
     };
     const recentTools = Array.isArray(entry.recentTools) ? entry.recentTools : [];
-    const toolClass = fleetToolClass(lastRecord(recentTools)?.tool);
+    // The tool in flight names the class; `recentTools` grows only at each
+    // tool's end, so it is the fallback during a first long call.
+    const toolClass =
+      fleetToolClass(entry.currentTool) ??
+      fleetToolClass(lastRecord(recentTools)?.tool);
     if (toolClass) row.toolClass = toolClass;
     activityCounts(entry, row);
     const tokens = count(entry.tokens);
@@ -177,6 +186,34 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
     return [];
   }
   return parseFleetSnapshot(reply.data.asyncSnapshot);
+}
+
+const FLEET_EVENT_KEYS = [
+  'jobsChanged',
+  'asyncStarted',
+  'asyncComplete',
+  'childStatus',
+  'processTerminal',
+] as const;
+
+/** The handshake — a `ping` reply (`{ success, data: { events } }`) or the
+ * bare ping data that `subagents:rpc:v1:ready` carries — → the fleet event
+ * names it advertises, in the feed's order. Anything else yields nothing. */
+export function fleetEventNames(handshake: unknown): string[] {
+  const source =
+    isRecord(handshake) && isRecord(handshake.data) && handshake.success === true
+      ? handshake.data
+      : handshake;
+  const events = isRecord(source) ? source.events : undefined;
+  if (!isRecord(events)) return [];
+  const names: string[] = [];
+  for (const key of FLEET_EVENT_KEYS) {
+    const name = events[key];
+    if (typeof name === 'string' && name.startsWith('subagent:')) {
+      names.push(name);
+    }
+  }
+  return names;
 }
 
 function color(theme: Theme, name: string, text: string, bold = false): string {

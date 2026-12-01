@@ -81,3 +81,44 @@
   not one per lane.
 - Not committed: `fleet-preview.sh` (repo root) is the throwaway preview
   spike; delete it or move it into this change as a showcase.
+
+## Review fix pass (whole-branch reviewer on 93e2670..7bee5a1)
+
+Re-graded by what a live session gets. Critical: none.
+
+- Final: fixed Important 1 — a run `paused` for the Human never showed the
+  bracket — `a run paused for the Human stays live with the attention flag`
+  RED→GREEN, suite 159/159.
+- Final: fixed Important 2 — the `ready` handshake could never fire (bare
+  ping data, no reply wrapper) — `the handshake yields the advertised names …`
+  RED→GREEN, suite 159/159; smoke: unanswered ping + bare `ready` still
+  starts the feed.
+- Final: fixed Important 3 — dead token read on async snapshot rows —
+  `needs_attention marks the row; async snapshot rows carry no token tile`
+  RED→GREEN, suite 159/159; plan frame corrected.
+- Final: fixed Minor 4 (`fleetStops` grew one closure per status read), 5
+  (`editor-deck` surface never started the feed), 8 (foreground class now
+  reads `currentTool` before `recentTools`, test RED→GREEN), 9 (comment no
+  longer cites the untracked preview) — all inside code the pass touched;
+  smoke: `editor-deck` fed and rendering the fleet.
+- Final: minor (deferred): 6 — `+N` can be dropped at a ~30-column compact
+  width or with a double-cell CJK label near 80; the Human's terminals are
+  wider and Latin-only today.
+- Final: minor (deferred): 7 — row order lists async runs first, so a
+  blocked-on foreground child can land in `+N`; kept because that is the
+  Human's approved sketch. One-line swap (`index.ts` `fleetRows`) if wanted.
+- Final: minor (deferred): 10 — the ANSI-theme width guard now exists (widths
+  1–160); a double-cell CJK label is still untested.
+- Final: minor (deferred): 11 — `FLEET_COMPACT_WIDTH` exported but unused
+  outside; `color()` and the two regexes duplicate `deck.ts` (house pattern:
+  each deck module carries its own).
+- Ruling: the reviewer's process note — commit the fake-bus harness with
+  fixtures copied from the bundle — is declined for this Step; the two
+  smokes live in the session record, not the repo. Cost if wrong: the next
+  feed change re-derives the harness.
+- Reviewer declined to judge (left open, none blocks validation): extension
+  load order in the Human's Pi; whether `async: true` launches through the
+  tool path carry `details.progress` (a brief non-`async` duplicate row if
+  so — the deck ignores `details.background`); CJK ambiguous-width glyphs
+  (pre-existing, shared with `deck.ts`); pi-tui 0.84.4 vs 0.84.2 (no width
+  or truncation change listed in the changelog).

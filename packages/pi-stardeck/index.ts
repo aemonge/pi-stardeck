@@ -55,6 +55,7 @@ import {
   type HeaderDeckState,
 } from './src/deck.ts';
 import {
+  fleetEventNames,
   fleetRowsFromStatusReply,
   parseFleetProgress,
   type FleetRow,
@@ -68,13 +69,6 @@ const PI_STATUS_SOURCE_CHANNEL = 'pi-stardeck:status-source/v1';
 const SUBAGENTS_RPC_READY = 'subagents:rpc:v1:ready';
 const SUBAGENTS_RPC_REQUEST = 'subagents:rpc:v1:request';
 const SUBAGENTS_RPC_REPLY_PREFIX = 'subagents:rpc:v1:reply:';
-const FLEET_EVENT_KEYS = [
-  'jobsChanged',
-  'asyncStarted',
-  'asyncComplete',
-  'childStatus',
-  'processTerminal',
-] as const;
 const FLEET_STATUS_COALESCE_MS = 250;
 const FLEET_RPC_TIMEOUT_MS = 1_000;
 const EMPTY_GIT: GitStatusSummary = {
@@ -239,7 +233,14 @@ export default function galacticaContextHeader(
     }
     fleetStatusInFlight = true;
     const generation = sessionGeneration;
-    const settle = (rows: FleetRow[]) => {
+    // A reply without asyncSnapshot, a failed reply, or a timeout all
+    // clear the rows: stale never survives a gap.
+    const timeout = setTimeout(() => settle([]), FLEET_RPC_TIMEOUT_MS);
+    const closeTimeout = () => clearTimeout(timeout);
+    fleetStops.push(closeTimeout);
+    const settle = (rows: FleetRow[]): void => {
+      const index = fleetStops.indexOf(closeTimeout);
+      if (index >= 0) fleetStops.splice(index, 1);
       if (generation !== sessionGeneration) return;
       fleetAsyncRows = rows;
       requestRender?.();
@@ -249,12 +250,7 @@ export default function galacticaContextHeader(
         scheduleFleetStatus();
       }
     };
-    // A reply without asyncSnapshot, a failed reply, or a timeout all
-    // clear the rows: stale never survives a gap.
-    const timeout = setTimeout(() => settle([]), FLEET_RPC_TIMEOUT_MS);
-    fleetStops.push(() => clearTimeout(timeout));
     fleetRpc('status', (raw) => {
-      clearTimeout(timeout);
       settle(fleetRowsFromStatusReply(raw));
     });
   };
@@ -268,21 +264,11 @@ export default function galacticaContextHeader(
   };
 
   const onFleetHandshake = (raw: unknown): void => {
-    if (
-      typeof raw !== 'object' ||
-      raw === null ||
-      !(raw as { success?: unknown }).success
-    ) {
-      return;
-    }
-    const data = (raw as { data?: { events?: unknown } }).data;
-    const events = data?.events;
-    if (typeof events !== 'object' || events === null) return;
+    const names = fleetEventNames(raw);
+    if (names.length === 0) return;
     if (!fleetEventsSubscribed) {
       fleetEventsSubscribed = true;
-      for (const key of FLEET_EVENT_KEYS) {
-        const name = (events as Record<string, unknown>)[key];
-        if (typeof name !== 'string' || !name.startsWith('subagent:')) continue;
+      for (const name of names) {
         fleetStops.push(pi.events.on(name, scheduleFleetStatus));
       }
     }
@@ -528,6 +514,7 @@ export default function galacticaContextHeader(
       const contextWindow = usage?.contextWindow ?? ctx.model?.contextWindow;
       const hasContext =
         typeof usage?.percent === 'number' || typeof usage?.tokens === 'number';
+      const liveFleet = fleetRows();
       return {
         header: currentHeader(),
         cwd: formatFooterPath(activeCwd || ctx.cwd, process.env.HOME),
@@ -556,7 +543,7 @@ export default function galacticaContextHeader(
         mcp: mcpCapability,
         mode: vimMode,
         extraInfo: extraInfoVisible,
-        ...(fleetRows().length > 0 ? { fleet: fleetRows() } : {}),
+        ...(liveFleet.length > 0 ? { fleet: liveFleet } : {}),
       };
     };
 
@@ -569,6 +556,9 @@ export default function galacticaContextHeader(
       if (width <= 0) return [];
       return renderWarningLine(deckState(), width, theme);
     };
+
+    // Both surfaces read the same rows, so both start the feed.
+    startFleetFeed();
 
     if (editorDeckSurface) {
       requestRender = () => editorDeckSurface.requestRender();
@@ -607,7 +597,6 @@ export default function galacticaContextHeader(
       ctx.ui.setWidget(WIDGET_KEY, undefined);
       ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
     };
-    startFleetFeed();
   });
 
   pi.on('model_select', () => {

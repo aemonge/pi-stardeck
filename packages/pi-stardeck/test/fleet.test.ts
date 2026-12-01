@@ -4,6 +4,7 @@ import { visibleWidth } from '@earendil-works/pi-tui';
 
 import {
   FLEET_ROW_CAP,
+  fleetEventNames,
   fleetRowsFromStatusReply,
   fleetToolClass,
   parseFleetProgress,
@@ -103,7 +104,25 @@ test('a run row carries only agent, flags, class, and counts — never ids, goal
   ]);
 });
 
-test('needs_attention marks the row; tokens ride only when reported', () => {
+test('a run paused for the Human stays live with the attention flag', () => {
+  // pi-subagents marks a workflow `paused` + `needs_attention` when a child
+  // detaches through contact_supervisor — the one moment the bracket exists.
+  const rows = parseFleetSnapshot(
+    snapshot([
+      { label: 'reviewer', state: 'paused', activity: { state: 'needs_attention' } },
+      { label: 'worker', state: 'paused' },
+      { label: 'idle', state: 'running', activity: { state: 'needs_attention' } },
+    ]),
+  );
+  assert.deepEqual(rows, [
+    { agent: 'reviewer', async: true, attention: true },
+    { agent: 'idle', async: true, attention: true },
+  ]);
+});
+
+test('needs_attention marks the row; async snapshot rows carry no token tile', () => {
+  // No snapshot node carries `tokens` (only workflow children do), so the
+  // parser must not pretend the tile can appear on an async row.
   const rows = parseFleetSnapshot(
     snapshot([
       {
@@ -116,12 +135,7 @@ test('needs_attention marks the row; tokens ride only when reported', () => {
     ]),
   );
   assert.deepEqual(rows, [
-    {
-      agent: 'reviewer',
-      async: true,
-      attention: true,
-      tokens: 12_400,
-    },
+    { agent: 'reviewer', async: true, attention: true },
     { agent: 'worker', async: true, attention: false },
   ]);
 });
@@ -188,6 +202,25 @@ test('foreground progress rows keep agent, status, class, and counts only', () =
   ]);
 });
 
+test('a foreground row classifies the tool in flight before the last finished one', () => {
+  // `recentTools` grows only at tool_execution_end, so during a first long
+  // tool call only `currentTool` names what the child is doing.
+  const inFlight = parseFleetProgress([
+    {
+      agent: 'reviewer',
+      status: 'running',
+      currentTool: 'bash',
+      recentTools: [{ tool: 'edit', args: 'x' }],
+      toolCount: 3,
+    },
+  ]);
+  assert.equal(inFlight[0]?.toolClass, 'bash');
+  const fallback = parseFleetProgress([
+    { agent: 'scout', status: 'running', recentTools: [{ tool: 'read', args: 'y' }] },
+  ]);
+  assert.equal(fallback[0]?.toolClass, 'reading');
+});
+
 test('foreground rows never surface a prompt, arguments, or output', () => {
   const rows = parseFleetProgress([
     {
@@ -235,6 +268,43 @@ test('a failed, snapshot-less, or malformed status reply clears the rows', () =>
     [{ agent: 'scout', async: true, attention: false }],
   );
   assert.deepEqual(fleetRowsFromStatusReply('nope'), []);
+});
+
+// --- handshake → event names -------------------------------------------------
+
+test('the handshake yields the advertised names from a ping reply or the bare ready payload', () => {
+  const events = {
+    ready: 'subagents:rpc:v1:ready',
+    request: 'subagents:rpc:v1:request',
+    replyPrefix: 'subagents:rpc:v1:reply:',
+    asyncComplete: 'subagent:async-complete',
+    asyncStarted: 'subagent:async-started',
+    childStatus: 'subagent:child-status',
+    processTerminal: 'subagent:process-terminal',
+    jobsChanged: 'subagent:jobs-changed',
+  };
+  const expected = [
+    'subagent:jobs-changed',
+    'subagent:async-started',
+    'subagent:async-complete',
+    'subagent:child-status',
+    'subagent:process-terminal',
+  ];
+  assert.deepEqual(
+    fleetEventNames({ version: 1, requestId: 'r', success: true, data: { events } }),
+    expected,
+  );
+  // `subagents:rpc:v1:ready` carries the bare ping data, no reply wrapper.
+  assert.deepEqual(
+    fleetEventNames({ capabilities: {}, events, session: {} }),
+    expected,
+  );
+  assert.deepEqual(
+    fleetEventNames({ success: false, error: { code: 'x', message: 'y' } }),
+    [],
+  );
+  assert.deepEqual(fleetEventNames({ events: { jobsChanged: 'not-subagent' } }), []);
+  assert.deepEqual(fleetEventNames(undefined), []);
 });
 
 // --- renderer ---------------------------------------------------------------
@@ -305,4 +375,37 @@ test('a narrow wide-frame row drops the trail before the agent and stays within 
   ).map(plain);
   assert.ok(line?.includes('a-very-long-agent-name-that-eats-the-row'));
   assert.ok(visibleWidth(line ?? '') <= 80);
+});
+
+test('guard: with an ANSI theme no fleet line ever exceeds its width', () => {
+  // The TUI throws on overflow, so this is the invariant the live screen
+  // relies on; it passes from day one and exists to keep it that way.
+  const palette = {
+    accent: '31',
+    dim: '90',
+    warning: '33',
+    success: '32',
+    muted: '90',
+    text: '37',
+  } as const;
+  const theme = {
+    fg: (name: string, text: string) =>
+      `\u001b[${palette[name as keyof typeof palette] ?? '37'}m${text}\u001b[39m`,
+    bold: (text: string) => `\u001b[1m${text}\u001b[22m`,
+  };
+  const rows = ['scout', 'a-very-long-agent-name-that-eats-the-row'].map((agent) =>
+    row({
+      agent,
+      attention: true,
+      toolClass: 'editing',
+      turnCount: 12,
+      toolCount: 345,
+      tokens: 1_234_567,
+    }),
+  );
+  for (let width = 1; width <= 160; width += 1) {
+    for (const line of renderFleetRows(rows, width, theme as never)) {
+      assert.ok(visibleWidth(line) <= width, `width ${width}: ${visibleWidth(line)}`);
+    }
+  }
 });

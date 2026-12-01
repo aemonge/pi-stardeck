@@ -16,8 +16,8 @@ Wide (≥ 80 columns), two running, two more behind the cap:
 ```
 󰆧 󰓦 󰁉 󰒘 ⟩ <subject>
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 scout  async        󰈢 grepping                           turn 2 › 4 tools › 󰆆 3.1K
-󰚩 reviewer             󰏫 editing                            turn 3 › 7 tools › +2
+󰚩 scout  async        󰈢 grepping                              turn 2 › 4 tools
+󰚩 reviewer             󰏫 editing                    turn 3 › 7 tools › 󰆆 12.4K › +2
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
 󰴻 <path> ⟩ <branch>
 ```
@@ -26,6 +26,11 @@ Attention rides the agent name in the deck's bracket shape:
 `󰚩 reviewer  [󰱱 needs you]`. Under 80 columns the rows compact to one line:
 `󰚩 scout › 󰚩 reviewer › +2`. No fleet → no rows, no rules added, deck
 unchanged.
+
+The `󰆆` tile rides foreground rows only: no async snapshot node carries
+`tokens` (review finding 3), so the async row shows counts and nothing it
+cannot know. A run `paused` for the Human (`contact_supervisor`) stays live
+with the bracket; any other `paused` run is finalized (review finding 1).
 
 ## Files
 
@@ -51,12 +56,14 @@ unchanged.
 1. Tool-name → class: `read`/`grep`/`bash`/`edit` families map; unknown and
    `mcp__*` map to no class.
 2. `parseFleetSnapshot`: `running`/`queued` become rows; `complete`, `failed`,
-   `stopped`, `partial`, `paused` do not; `needs_attention` sets attention;
+   `stopped`, `partial` do not; `paused` does not unless `needs_attention`
+   is set, in which case it becomes an attention row; `needs_attention` sets
+   attention; `tokens` on a snapshot node is ignored (no node carries it);
    labels are bounded and stripped of ANSI/control characters; the row never
    carries `id`, `goal`, or timestamps.
 3. `parseFleetProgress`: `running`/`pending` become rows; `task`,
    `recentOutput`, `recentOutputLines`, `currentToolArgs` never surface; the
-   class comes from the last `recentTools[].tool`.
+   class comes from `currentTool` first, then the last `recentTools[].tool`.
 4. `fleetRowsFromStatusReply`: `success: false` → `[]`; no `asyncSnapshot` →
    `[]`; malformed runs → `[]`.
 5. `renderFleetRows`: empty → `[]`; wide: at most two rows, `+N` on the last,
@@ -64,6 +71,10 @@ unchanged.
    the rendered text never contains a prompt fed into the input.
 6. `renderHeaderDeck`: fleet rows sit between two dotted rules above the
    identity row; with no fleet the OFF deck keeps its current line count.
+7. `fleetEventNames`: the advertised names come from a `ping` reply or the
+   bare ping data `subagents:rpc:v1:ready` carries; failures and non-`subagent:`
+   names yield nothing (review finding 2).
+8. Guard: with an ANSI theme, no fleet line exceeds its width from 1 to 160.
 
 ## Verification
 
