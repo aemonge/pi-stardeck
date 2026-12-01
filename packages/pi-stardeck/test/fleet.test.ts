@@ -365,6 +365,58 @@ test('attention survives same-name lanes: one needing the Human marks the row', 
   assert.equal(row?.toolClass, 'reading');
 });
 
+test('an anonymous run lends its counts to the fleet row that started with it', () => {
+  // A workflow child job carries no agents list: in the snapshot it is a
+  // `single` run with real counts and no name. The fleet entry has the name
+  // and the same `startedAt` — join on that, never on ids or keys.
+  const reply = {
+    success: true,
+    data: {
+      fleet: {
+        version: 1,
+        entries: [
+          {
+            key: 'f1',
+            agent: 'reviewer',
+            role: 'task-2',
+            startedAt: 1_797_000,
+            tokens: { total: 90_000 },
+          },
+        ],
+      },
+      asyncSnapshot: {
+        runs: [
+          {
+            id: 'p',
+            kind: 'workflow',
+            label: 'workflow',
+            state: 'running',
+            startedAt: 1_796_000,
+          },
+          {
+            id: 'c',
+            kind: 'subagent',
+            label: 'single',
+            state: 'running',
+            startedAt: 1_797_000,
+            activity: { state: 'active', turnCount: 11, toolCount: 36 },
+          },
+        ],
+      },
+    },
+  };
+  assert.deepEqual(fleetRowsFromStatusReply(reply), [
+    {
+      agent: 'reviewer',
+      async: true,
+      attention: false,
+      turnCount: 11,
+      toolCount: 36,
+      tokens: 90_000,
+    },
+  ]);
+});
+
 test('without the fleet capability the snapshot rows stand alone', () => {
   const reply = {
     success: true,

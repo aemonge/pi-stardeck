@@ -253,7 +253,23 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
   if (!isRecord(reply) || reply.success !== true || !isRecord(reply.data)) {
     return [];
   }
-  const snapshotRows = parseFleetSnapshot(reply.data.asyncSnapshot);
+  const snapshot = reply.data.asyncSnapshot;
+  const snapshotRows = parseFleetSnapshot(snapshot);
+  // A workflow's child jobs carry no agents list: in the snapshot they are
+  // anonymous runs with real counts. The fleet entry for the same child
+  // shares its `startedAt` — the one honest join key; never ids or keys.
+  const anonymous = new Map<number, Record<string, unknown>>();
+  if (isRecord(snapshot) && Array.isArray(snapshot.runs)) {
+    for (const run of snapshot.runs) {
+      if (!isRecord(run) || !isRecord(run.activity)) continue;
+      if (run.state !== 'running' && run.state !== 'queued') continue;
+      const named = label(run.label);
+      if (named !== undefined && !FALLBACK_LABELS.has(named)) continue;
+      if (Array.isArray(run.children) && run.children.length > 0) continue;
+      const startedAt = count(run.startedAt);
+      if (startedAt !== undefined) anonymous.set(startedAt, run.activity);
+    }
+  }
   const fleet =
     isRecord(reply.data.fleet) && Array.isArray(reply.data.fleet.entries)
       ? reply.data.fleet.entries
@@ -272,7 +288,7 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
     const live = snapshotRows.filter((row) => row.agent === agent);
     const lead = live[0];
     const tokens = isRecord(entry.tokens) ? count(entry.tokens.total) : undefined;
-    rows.push({
+    const row: FleetRow = {
       agent,
       async: true,
       attention: live.some((row) => row.attention),
@@ -284,7 +300,19 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
         : lead?.tokens !== undefined
           ? { tokens: lead.tokens }
           : {}),
-    });
+    };
+    const startedAt = count(entry.startedAt);
+    const activity = lead
+      ? undefined
+      : startedAt !== undefined
+        ? anonymous.get(startedAt)
+        : undefined;
+    if (activity) {
+      const toolClass = fleetToolClass(activity.currentTool);
+      if (toolClass && !row.toolClass) row.toolClass = toolClass;
+      activityCounts(activity, row);
+    }
+    rows.push(row);
   }
   for (const row of snapshotRows) {
     if (!rows.some((known) => known.agent === row.agent)) rows.push(row);

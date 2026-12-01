@@ -338,3 +338,27 @@ showed nothing while pi-subagents reported `4/4 running`.
   asymmetry of the dangling-separator strip.
 - Verdicts: two leases impossible (single slot); a lease firing mid-read
   folds into the queued read; no cleared-but-live row.
+
+## Round 9 (Human, 2026-12-01): rows that look alive
+
+- Finding (Human): live lanes looked frozen — name and tokens only — because
+  a workflow's child jobs carry no agents list: in the snapshot they are
+  anonymous `single` runs with real counts, which the parser skips on
+  purpose, so the fleet row never received their turn/tool counts.
+- Final: fixed — the fleet entry and the anonymous run share the child's
+  `startedAt`; that is the join (never ids or keys), and the row gains the
+  run's class and counts — `an anonymous run lends its counts to the fleet
+  row that started with it` RED→GREEN; suite 165/165; lease and calm smokes
+  green. Rows still leave on the completion event (observed live by the
+  Human) or by the lease.
+- Audit lanes (round 8 validation): docs drift list (package READMEs and
+  architecture still describe the four-row frame, activity band, focus chip,
+  `activeRuns`, telemetry row) and a dead-code pre-flight — safe outright:
+  `HeaderDeckModeRail`, `DECK_TITLE_TARGET_MAX`, `semanticColor`,
+  `trailingBare`, `ContextHeaderModeRail`, five exports with no reader;
+  delete-with-tests: `OPEN_SPEC_ICON`/`deckWorkSegments`/`formatDeckWorkLabel`
+  (~10 assertions), unread fields + `vimMode` subscription (12 fixture lines),
+  `parseTitleActivity` and friends (~15); keep `parseTitleWork` (contract
+  parity) and the publisher fields (~45 assertions for no visible gain);
+  `approvalRequired` is a wire flag — delete the deck reader only. Both
+  proposed as their own Steps.
