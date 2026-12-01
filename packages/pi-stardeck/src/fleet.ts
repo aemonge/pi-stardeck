@@ -270,19 +270,22 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
     // name; neither is a row.
     if (!agent || FALLBACK_LABELS.has(agent)) continue;
     if (rows.some((known) => known.agent === agent)) continue;
-    const live = snapshotRows.find((row) => row.agent === agent);
+    // Same-name lanes collapse to one row: the lead lane lends its class
+    // and counts, and any lane awaiting the Human marks the row.
+    const live = snapshotRows.filter((row) => row.agent === agent);
+    const lead = live[0];
     const tokens = isRecord(entry.tokens) ? count(entry.tokens.total) : undefined;
     rows.push({
       agent,
       async: true,
-      attention: live?.attention ?? false,
-      ...(live?.toolClass ? { toolClass: live.toolClass } : {}),
-      ...(live?.turnCount !== undefined ? { turnCount: live.turnCount } : {}),
-      ...(live?.toolCount !== undefined ? { toolCount: live.toolCount } : {}),
+      attention: live.some((row) => row.attention),
+      ...(lead?.toolClass ? { toolClass: lead.toolClass } : {}),
+      ...(lead?.turnCount !== undefined ? { turnCount: lead.turnCount } : {}),
+      ...(lead?.toolCount !== undefined ? { toolCount: lead.toolCount } : {}),
       ...(tokens !== undefined
         ? { tokens }
-        : live?.tokens !== undefined
-          ? { tokens: live.tokens }
+        : lead?.tokens !== undefined
+          ? { tokens: lead.tokens }
           : {}),
     });
   }
@@ -407,4 +410,10 @@ export function renderFleetRows(
   return shown.map((row, index) =>
     wideRow(row, index === shown.length - 1 ? overflow : 0, bounded, theme),
   );
+}
+
+/** The section label above the rows — dim, lowercase, one row, only while
+ * rows exist (round 4: "not the literal SUB-AGENTS" — Human verdict). */
+export function renderFleetLabel(theme: Theme): string {
+  return color(theme, 'dim', `${AGENT_ICON} fleet`);
 }

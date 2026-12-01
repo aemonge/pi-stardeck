@@ -314,9 +314,11 @@ test('leaves Pi working row as-is; the deck wires no clock lifecycle at all', ()
     assert.match(extensionSource, new RegExp(`pi\\.on\\('${event}'`, 'u'));
   }
   // The extra-info band ships exactly one command and one settings key.
-  assert.match(extensionSource, /registerCommand\('stardeck-extra'/u);
-  assert.match(extensionSource, /stardeckExtraInfo/u);
-  assert.doesNotMatch(extensionSource, /registerCommand\('(?!stardeck-extra)/u);
+  assert.doesNotMatch(
+    extensionSource,
+    /registerCommand\(/u,
+    'the deck registers no command (round 4: the extra-info toggle retired with the band)',
+  );
 });
 
 test('accepts only bounded Footer telemetry, Pi status, and Vim mode events', () => {

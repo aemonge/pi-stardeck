@@ -309,6 +309,42 @@ test('one row per agent: duplicate and fallback-named fleet entries never count'
   assert.equal(text.includes('+'), false, 'no phantom overflow');
 });
 
+test('attention survives same-name lanes: one needing the Human marks the row', () => {
+  const reply = {
+    success: true,
+    data: {
+      fleet: {
+        version: 1,
+        entries: [{ key: 'f1', agent: 'scout', startedAt: 1, tokens: { total: 10 } }],
+      },
+      asyncSnapshot: {
+        runs: [
+          {
+            id: 'a',
+            label: 'scout',
+            state: 'running',
+            activity: {
+              state: 'active',
+              currentTool: 'read',
+              turnCount: 1,
+              toolCount: 2,
+            },
+          },
+          {
+            id: 'b',
+            label: 'scout',
+            state: 'paused',
+            activity: { state: 'needs_attention' },
+          },
+        ],
+      },
+    },
+  };
+  const [row] = fleetRowsFromStatusReply(reply);
+  assert.equal(row?.attention, true, 'the paused-for-Human lane marks the row');
+  assert.equal(row?.toolClass, 'reading');
+});
+
 test('without the fleet capability the snapshot rows stand alone', () => {
   const reply = {
     success: true,

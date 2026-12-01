@@ -1,7 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -180,9 +176,6 @@ export default function galacticaContextHeader(
   let piStatus: PiStatusSnapshot | undefined;
   let nativeStatusBridgeAvailable = true;
   let vimMode: VimMode = 'insert';
-  // Extra-info band (simplify-deck-band): settings-defined default,
-  // session toggle via /stardeck-extra. OFF is the daily view.
-  let extraInfoVisible = false;
   // Fleet rows (fleet-rows): async rows come from pi-subagents' status
   // snapshot; foreground children from the `subagent` tool's live progress.
   let fleetAsyncRows: FleetRow[] = [];
@@ -356,37 +349,6 @@ export default function galacticaContextHeader(
     fleetNote = '';
   };
 
-  // Durable default for the extra-info band: `stardeckExtraInfo` boolean
-  // in pi-stardeck.json (project .pi/ wins over the agent directory).
-  // Missing, malformed, or wrong-typed files fail soft to OFF.
-  const readExtraInfoDefault = (cwd: string): boolean => {
-    const candidates = [
-      ...(cwd ? [join(cwd, '.pi', 'pi-stardeck.json')] : []),
-      join(homedir(), '.pi', 'agent', 'pi-stardeck.json'),
-    ];
-    for (const candidate of candidates) {
-      try {
-        const parsed: unknown = JSON.parse(readFileSync(candidate, 'utf8'));
-        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          continue;
-        }
-        const value = (parsed as Record<string, unknown>).stardeckExtraInfo;
-        if (typeof value === 'boolean') return value;
-      } catch {
-        // Unreadable or invalid settings fall through to the next candidate.
-      }
-    }
-    return false;
-  };
-
-  pi.registerCommand('stardeck-extra', {
-    description: 'Toggle the deck extra-info band (telemetry row)',
-    handler: async () => {
-      extraInfoVisible = !extraInfoVisible;
-      requestRender?.();
-    },
-  });
-
   const currentHeader = () => header;
 
   const refreshResources = async (): Promise<void> => {
@@ -555,7 +517,6 @@ export default function galacticaContextHeader(
     piStatus = undefined;
     nativeStatusBridgeAvailable = true;
     vimMode = 'insert';
-    extraInfoVisible = readExtraInfoDefault(ctx.cwd);
     resourceRefreshInFlight = false;
     previousResourceSample = undefined;
     cpuSmoothing = undefined;
@@ -618,7 +579,6 @@ export default function galacticaContextHeader(
         lsp: lspCapability,
         mcp: mcpCapability,
         mode: vimMode,
-        extraInfo: extraInfoVisible,
         ...(liveFleet.length > 0 ? { fleet: liveFleet } : {}),
       };
     };

@@ -209,3 +209,40 @@ showed nothing while pi-subagents reported `4/4 running`.
   closes it — deck test restated, smoke updated.
 - Note: class and counts still depend on the snapshot having loaded a
   lane's steps; names and tokens are guaranteed by the DTO.
+
+## Round 4 (Human verdict 2026-12-01): no hidden band; clusters ride lines 1–2; fleet labelled
+
+- Finding (Human): the extra-info band was hidden telemetry; with OpenSpec
+  gone from the Human's workflow the identity row's right end was a
+  permanent `(unfocus openspec)` placeholder; the fleet section wanted a
+  label, "not the literal SUB-AGENTS".
+- Final: built — `/stardeck-extra`, the `stardeckExtraInfo` setting, the
+  band, the OpenSpec Work tile and the aim chip are retired. The engine
+  cluster closes line 1, compacting right-to-left (quota, summaries,
+  context) so the subject stays single, and yielding entirely when the
+  subject would otherwise lose a word (`bandWrap` caps at two lines and
+  drops the tail silently, so the law compares collapsed text). The machine
+  tail closes line 2 after the severity alert and yields right-to-left so
+  the identity never drops. The fleet section opens under identity with a
+  dotted rule and the dim label `󰚩 fleet`; Pi's editor rule closes it.
+  Evidence: suite 161/161 — new-law tests RED first; about 25 old-law tests
+  restated or retired by name, several of them the Human's own earlier
+  amendments ("the engine cluster leaves line 1", "the extra-info toggle is
+  the only deck command") reversed by this verdict; prettier 3.9.6 and tsc
+  5.9.3 clean; calm smoke OK on the new frame.
+- Ruling: the cluster compacts before the subject wraps and yields before
+  the subject truncates — "never truncates for chrome" extended to it.
+  Cost if wrong: a ~120-char subject loses the model tile at 79–99 columns.
+- Ruling: `⠼ Working` (Pi's standalone working loader) parked —
+  `setWorkingVisible(false)` and `embedWorkingStatus` are Pi 1.7.0 extension
+  APIs absent from the pinned 0.84.x types, and hiding the row outright
+  would leave no working indicator (the deck retired its own). Cost if
+  wrong: one more row until the embed step.
+- Ruling: quota-tile tests that stood on the long-branch `fixture()` now use
+  a short subject — they are about tiles, not the branch; the cluster law is
+  pinned separately in `preserves width and essential deck structure…`.
+- Final: fixed (scout lane, round 3) — attention survives same-name lanes
+  (OR across rows) — RED→GREEN, suite 161/161.
+- Final: fixed (reviewer lane, round 3) — stale test title and plan text.
+- Not ours: Pi core's `⠼ Working` row; pi-subagents' own widget and
+  FleetView until the Human sets the three settings keys.

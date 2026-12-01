@@ -14,12 +14,13 @@ fails soft).
 Wide (≥ 80 columns), two running, two more behind the cap:
 
 ```
-󰆧 󰓦 󱁉 󰒘 ⟩ <subject>
-┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰴻 <path> ⟩ <branch>
+󰆧 󰓦 󱁉 󰒘 ⟩ <subject>                                󰚩 model › thinking ⟩ 󰆆 ctx › 󰎞 N ⟩ 󰉁 quota
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 scout  async        󰈢 grepping                              turn 2 › 4 tools
-󰚩 reviewer             󰏫 editing                    turn 3 › 7 tools › 󰆆 12.4K › +2
+󰴻 <path> ⟩ <branch> › <git>        󰅙 N › 󰱱 N ⟩ /pi-status ⟩ 󰈸 cpu › 󰘚 mem › mcp ⟩ 󰜦 cost
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+󰚩 fleet
+󰚩 scout  async        󰗚 reading                      turn 2 › 4 tools › 󰆆 22.3K
+── ⠼ INSERT ─────────────────────────────────────────────────────────────── (Pi's editor rule closes it)
 ```
 
 Attention rides the agent name in the deck's bracket shape:
@@ -40,6 +41,16 @@ The `󰆆` tile rides foreground rows only: no async snapshot node carries
 cannot know. A run `paused` for the Human (`contact_supervisor`) stays live
 with the bracket; any other `paused` run is finalized (review finding 1).
 
+Round 4 (Human verdict 2026-12-01): the hidden extra-info band is gone.
+The engine cluster closes line 1, compacting right-to-left (quota, summaries,
+context) so the Human-owned subject stays single, and yielding entirely when
+the subject would otherwise lose a word. The machine tail closes line 2 after
+the severity alert, yielding right-to-left so the identity never drops. The
+OpenSpec Work tile and aim chip are retired with OpenSpec. The fleet section
+opens under identity with a dotted rule and the dim label `󰚩 fleet`; Pi's solid
+editor rule closes it. `/stardeck-extra` and the `stardeckExtraInfo` setting are
+retired — the deck registers no command.
+
 ## Files
 
 - `packages/pi-stardeck/src/fleet.ts` *(new)* — `FleetRow`, the tool-name →
@@ -50,8 +61,9 @@ with the bracket; any other `paused` run is finalized (review finding 1).
   `renderFleetRows`. Pure; never reads `id`, `goal`, `task`, `recentOutput*`,
   `currentToolArgs`, `startedAt`.
 - `packages/pi-stardeck/src/deck.ts` — `fleet?: FleetRow[]` on
-  `HeaderDeckState`; the section between the subject rule and the identity
-  row. Absent or empty → output byte-identical to today.
+  `HeaderDeckState`; the labelled section under the identity row; the engine
+  cluster on line 1 and the machine tail on line 2 (round 4). Absent or
+  empty fleet → no section.
 - `packages/pi-stardeck/index.ts` — the feed: RPC `ping` (1 s timeout) and the
   `ready` event both yield the advertised event names; subscribe once; any
   fleet event schedules one coalesced `status` read (250 ms; a read in flight

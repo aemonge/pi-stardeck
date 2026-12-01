@@ -20,7 +20,6 @@ function plain(text: string): string {
 
 function fixture(): HeaderDeckState {
   return {
-    extraInfo: false,
     header: {
       activity: null,
       work: {
@@ -80,47 +79,37 @@ function fixture(): HeaderDeckState {
   };
 }
 
-test('renders the approved rich wide header without side borders or spacer rows', () => {
+test('renders the approved wide header: engine on line 1, machine tail on line 2, one rule', () => {
   const state = fixture();
-  state.extraInfo = true;
   const lines = renderHeaderDeck(state, 160, plainTheme as never);
-
-  // simplify-deck-band ON at 160: five rows — L1, ─, L2, ┈, extra row
-  // (machine tail left, engine cluster right); the OFF daily view is
-  // the same frame minus the last two rows.
-  assert.equal(lines.length, 5);
-  // Second 2.4 amendment: the full solid rule returns beneath line 1.
+  // Round 4 (Human verdict 2026-12-01): three rows — the subject with the
+  // engine cluster closing line 1 (compacting right-to-left so a long
+  // subject stays single), the dotted rule, the identity row with the
+  // machine tail closing line 2. There is no hidden band.
+  assert.equal(lines.length, 3);
   assert.match(plain(lines[1] ?? ''), /^┈+$/u);
   const titleRow = plain(lines[0] ?? '');
   assert.ok(titleRow.includes('Read-only preflight'));
+  assert.ok(titleRow.includes('implementation'), 'the long subject stays single');
   assert.match(titleRow, /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} /u);
+  assert.match(titleRow, /\u{F06A9} GPT-5\.6 Sol \u{203A} high$/u);
   assert.equal(titleRow.includes("000:07'00"), false);
-  // quiet-activity-row: idle renders no line-3 band at all; the
-  // lifecycle/suggestion/runs tiles stay gone with the status row.
   const deckText = lines.map(plain).join('\n');
   assert.equal(deckText.includes('awaiting Human'), false);
   assert.doesNotMatch(deckText, /\bwaiting\b/u);
   assert.equal(deckText.includes('requesting validation'), false);
-  // Counter removal lockstep: Work owns line 2's right end — task/stps
-  // tiles never render there again (accepted mockups supersede them).
   assert.equal(titleRow.includes('task 0/1'), false);
   assert.equal(titleRow.includes('stps 6/16'), false);
-  assert.equal(plain(lines[3] ?? ''), '┈'.repeat(160));
-  assert.match(lines[3] ?? '', /^\u001b\[2m/u);
-  assert.match(plain(lines[2] ?? ''), /^\u{F07B} ~\/galactica \u{27E9}/u);
-  assert.match(plain(lines[2] ?? ''), /feature\/review-led/u);
-  // simplify-deck-band: the engine cluster closes the extra band's right
-  // end — model › thinking ⟩ context › summaries ⟩ quota.
+  const identityRow = plain(lines[2] ?? '');
+  assert.match(identityRow, /^\u{F07B} ~\/galactica \u{27E9}/u);
+  assert.match(identityRow, /feature\/review-led/u);
   assert.match(
-    plain(lines.at(-1) ?? ''),
-    /\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
+    identityRow,
+    /\u{F035B} 48\.2% \u{203A} \u{F061A} 268M \u{203A} 3\/3 \u{27E9} \u{F0726} \$5\.16$/u,
   );
-  // deck-reshape: the machine tail anchors the bottom row's left; the
-  // right end stays empty unless the room aim speaks (reorder-deck-frame).
   assert.equal(lines.join('\n').includes('32K/128K'), false);
   assert.equal(lines.join('\n').includes('healthy'), false, 'placeholder retired');
   assert.ok(lines.every((line) => line.length > 0));
-  assert.ok(lines.every((line) => !line.startsWith('│}') && !line.endsWith('│')));
   // Ladybug census: zero — the sentinel retired with the session id.
   assert.equal(lines.join('').split('󰠭').length - 1, 0);
   assert.equal(lines.join('').includes('󱒋 LSP'), false);
@@ -131,17 +120,12 @@ test('turns the top ladybug into distinct error and warning counts', () => {
   state.piStatus = { errors: 2, warnings: 3, nativeStatusCount: 0 };
 
   const lines = renderHeaderDeck(state, 160, plainTheme as never);
-  // 2.4 amendment: the severity counts ride line 1 beside the chips.
-  const pathRow = plain(lines[2] ?? '');
-  assert.match(pathRow, /\u{F0159} 2 › \u{F071} 3 ⟩ \/pi-status/u);
-  assert.match(
-    pathRow,
-    /\/pi-status \(unfocus openspec\)$/u,
-    'the chip keeps the right end beside the alert',
-  );
-  assert.equal(pathRow.split('⟩').length - 1, 2, 'path sep + alert sep');
+  // Round 4: the severity counts ride the identity row, then the tail.
+  const pathRow = plain(lines.at(-1) ?? '');
+  assert.match(pathRow, /\u{F0159} 2 › \u{F071} 3 ⟩ \/pi-status ⟩ /u);
+  assert.match(pathRow, /\$5\.16$/u, 'the machine tail closes the row');
   assert.doesNotMatch(pathRow, /\u{F082D}/u);
-  assert.ok((lines[2] ?? '').includes('\u001b[7m'), 'counts stay reverse-video');
+  assert.ok((lines.at(-1) ?? '').includes('\u001b[7m'), 'counts stay reverse-video');
 
   const colors: string[] = [];
   renderHeaderDeck(state, 160, {
@@ -164,7 +148,8 @@ test('drops the footer count; the dotted rule opens the deck', () => {
   // Second 2.4 amendment: the solid rule rides beneath line 1 again —
   // clean or alerting, the rule is constant (third amendment: it is the
   // only one; the deck ends at the telemetry row).
-  assert.match(plain(lines[1] ?? ''), /^\u2508+$/u);
+  const ruleIndex = lines.findIndex((line) => /^\u2508+$/u.test(plain(line)));
+  assert.equal(ruleIndex, 1, 'the lone dotted rule sits beneath line 1');
   assert.match(plain(lines[0] ?? ''), /Read-only preflight/u);
   assert.equal(lines.join('').includes('·3'), false);
   // Relocation phase: the footer count is deleted; the anchor echo remains.
@@ -204,11 +189,7 @@ test('extension statuses ride the telemetry tail as icons', () => {
   // carries the path and the focus chip.
   assert.match(lines[0] ?? '', /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} /u);
   assert.match(telemetry, /^\u{F07B} ~\//u);
-  assert.match(
-    telemetry,
-    /\(unfocus openspec\)$/u,
-    'the chip anchors the right end ahead of nothing else',
-  );
+  assert.match(telemetry, /\$5\.16$/u, 'the machine tail anchors the right end');
   assert.ok(
     lines[0].indexOf('\u{F1049}') >= 0 && telemetry.indexOf('~/') >= 0,
     'chips on the subject, path on the identity row',
@@ -299,14 +280,9 @@ test('chip color encodes severity: blue healthy, yellow degraded, red error and 
 
 test('known companion icons are always present', () => {
   const state = fixture();
-  state.extraInfo = true;
   const bare = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
   assert.match(bare[0] ?? '', /\u{F04E6}/u, 'companion icons lead the subject');
-  assert.match(
-    bare.find((line) => line.includes('(unfocus openspec)')) ?? '',
-    /\(unfocus openspec\)$/u,
-    'the chip rides the identity row',
-  );
+
   assert.match(
     bare.find((line) => line.includes('48.2%')) ?? '',
     /\u{F035B}/u,
@@ -419,10 +395,17 @@ test('gives the complete selected scope a bounded full-width focus canvas', () =
     narrow.some((line) => plain(line).includes('idle')),
     false,
   );
+  // The canvas is bounded at two lines (bandWrap) — with or without the
+  // cluster this 150-character selection cannot be whole at 79; the first
+  // line carries the plan title and the second the task text.
   const focus = narrow.slice(focusIdx, focusIdx + 2);
   assert.equal(focus.length, 2);
   assert.ok(plain(focus[0] ?? '').includes('Parent Plan title'));
-  assert.ok(plain(focus[1] ?? '').includes('without repeating'));
+  assert.ok(plain(focus[1] ?? '').includes('Task description'));
+  // Where it fits, it is whole: at 160 the selection loses nothing.
+  assert.ok(
+    wide.slice(0, 3).some((line) => plain(line ?? '').includes('without repeating')),
+  );
 });
 
 test('keeps a single selected title on the focus row only', () => {
@@ -580,33 +563,29 @@ test('uses prompt-line color for rules and major separators with violet ladybugs
 
 // --- The engine group lives on the extra band only (simplify-deck-band) -----
 
-test('the engine cluster leaves line 1 and closes the extra band right', () => {
-  const off = renderHeaderDeck(fixture(), 160, plainTheme as never).map(plain);
-  assert.doesNotMatch(
-    off[0] ?? '',
-    /GPT-5\.6 Sol/u,
-    'line 1 carries no engine while OFF',
-  );
-  assert.equal(
-    off.some((line) => line.includes('48.2%')),
-    false,
-    'no machine tail while OFF',
-  );
-
-  const state = fixture();
-  state.extraInfo = true;
-  const lines = renderHeaderDeck(state, 160, plainTheme as never).map(plain);
-  const extra = lines.find((line) => line.includes('48.2%')) ?? '';
+test('the engine cluster rides line 1 right; the machine tail rides line 2 right', () => {
+  const lines = renderHeaderDeck(
+    titleFixture({ title: IDLE_TITLE }),
+    160,
+    plainTheme as never,
+  ).map(plain);
+  assert.equal(lines.length, 3, 'no hidden band: three rows at a single-line subject');
   assert.match(
-    extra,
-    /^\u{F035B} 48\.2% \u{203A} \u{F061A} 268M \u{203A} 3\/3 \u{27E9} \u{F0726} \$5\.16\s+\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
-    'the machine tail rides left and the engine cluster closes right',
+    lines[0] ?? '',
+    /\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
+    'model › thinking ⟩ context › summaries ⟩ quota closes line 1',
   );
-  assert.equal(
-    lines.length,
-    5,
-    'single-line subject at 160: five-row deck with the band on',
+  assert.match(
+    lines[2] ?? '',
+    /\u{F035B} 48\.2% \u{203A} \u{F061A} 268M \u{203A} 3\/3 \u{27E9} \u{F0726} \$5\.16$/u,
+    'cpu › memory › mcp ⟩ cost closes line 2',
   );
+  // The cluster yields right-to-left (quota, summaries, context) before a
+  // long subject wraps; the model itself never leaves line 1.
+  const long = renderHeaderDeck(fixture(), 160, plainTheme as never).map(plain);
+  assert.match(long[0] ?? '', /\u{F06A9} GPT-5\.6 Sol \u{203A} high$/u);
+  assert.ok((long[0] ?? '').includes('implementation'));
+  assert.equal(long.length, 3);
 });
 
 test('renders no task, stps, or run-counter tiles in any state', () => {
@@ -668,10 +647,9 @@ test('preserves ANSI-safe width with a coloring theme', () => {
 
 test('preserves width and essential deck structure through responsive collapse', () => {
   const wide = fixture();
-  wide.extraInfo = true;
   for (const width of [160, 100, 79, 59, 39, 20]) {
     const lines = renderHeaderDeck(wide, width, plainTheme as never);
-    assert.ok(lines.length >= 4, String(width));
+    assert.ok(lines.length >= 3, String(width));
     assert.ok(
       lines.every((line) => visibleWidth(line) <= width),
       String(width),
@@ -683,11 +661,18 @@ test('preserves width and essential deck structure through responsive collapse',
     // The sentinel retired with the session id — the census is zero.
     assert.equal(lines.join('').split('󰠭').length - 1, 0, String(width));
     assert.doesNotMatch(lines.join('\n'), /000:07'00/u, String(width));
-    if (width >= 100) {
-      // deck-reshape: the engine joined the corner — context survives
-      // only from ~100 columns up.
-      assert.match(lines.join('\n'), /󰾆 38%/u, String(width));
-    }
+    // Round 4 law: the cluster stays while the title is whole beside it
+    // (160, 100); yields when dropping it makes the title whole (79); stays
+    // when the title truncates either way (59); yields under 24 cells of
+    // subject room (39, 20). The title is whole at every width where it fits.
+    const band = lines.slice(
+      0,
+      lines.findIndex((line) => /^┈+$/u.test(plain(line))),
+    );
+    const whole = plain(band.join(' ')).includes('implementation');
+    if (width >= 79) assert.ok(whole, `title whole at ${width}`);
+    const expectModel = width === 160 || width === 100 || width === 59;
+    assert.equal(lines.join('\n').includes('GPT-5.6 Sol'), expectModel, String(width));
   }
 });
 
@@ -718,7 +703,6 @@ test('a live session without a subject renders the dim no-subject placeholder', 
 test('renders unavailable optional telemetry honestly', () => {
   const state = fixture();
   state.header = null;
-  state.extraInfo = true;
   state.footerTelemetry = undefined;
   state.contextPercent = undefined;
   state.contextTokens = undefined;
@@ -756,12 +740,12 @@ test('renders unavailable optional telemetry honestly', () => {
   // gray placeholder rides line 1's right end.
   const bareTail = plain(lines.find((line) => line.includes('GPT-5.6 Sol')) ?? '');
   assert.ok(bareTail.includes('󰎞 2'), 'the counter survives');
-  assert.ok(
-    plain(lines.find((line) => line.includes('(unfocus openspec)')) ?? '')
-      .trimEnd()
-      .endsWith('(unfocus openspec)'),
-    'the placeholder rides the identity row',
+  assert.equal(
+    all.includes('(unfocus openspec)'),
+    false,
+    'the OpenSpec placeholder is retired with OpenSpec',
   );
+  assert.equal(lines.length, 3, 'the bare deck is three rows');
   // Frozen contract: absent Git removes the segment entirely.
   assert.ok(all.includes('(no Git)'));
 });
@@ -771,8 +755,7 @@ const FLAME_ICON = '󰈸';
 const CLOCK_ICON = '󰅐';
 
 test('paints icon-native quota tiles in cost, calendar, flame order', () => {
-  const state = fixture();
-  state.extraInfo = true;
+  const state = titleFixture({ title: IDLE_TITLE });
   state.footerTelemetry = {
     totalCost: 5.16,
     quotaWindows: [
@@ -811,8 +794,7 @@ test('paints icon-native quota tiles in cost, calendar, flame order', () => {
 });
 
 test('classifies minute and day labels and always counts down the coding window', () => {
-  const state = fixture();
-  state.extraInfo = true;
+  const state = titleFixture({ title: IDLE_TITLE });
   state.footerTelemetry = {
     totalCost: 5.16,
     quotaWindows: [
@@ -841,7 +823,6 @@ test('classifies minute and day labels and always counts down the coding window'
 
 test('coding window without reset time paints flame without clock', () => {
   const state = fixture();
-  state.extraInfo = true;
   state.footerTelemetry = {
     totalCost: 5.16,
     quotaWindows: [{ label: '5h', percent: 62 }],
@@ -856,8 +837,7 @@ test('coding window without reset time paints flame without clock', () => {
 });
 
 test('weekly-only telemetry paints the calendar tile alone', () => {
-  const state = fixture();
-  state.extraInfo = true;
+  const state = titleFixture({ title: IDLE_TITLE });
   state.footerTelemetry = {
     totalCost: 5.16,
     quotaWindows: [
@@ -877,56 +857,6 @@ test('weekly-only telemetry paints the calendar tile alone', () => {
   assert.ok(tail.startsWith(`${CAL_ICON} 7d 33%`));
   assert.ok(!tail.includes(FLAME_ICON));
   assert.ok(!tail.includes(CLOCK_ICON), 'calendar never carries a countdown');
-});
-
-test('stardeck-extra reveals the extra band: dotted seam, machine tail left, engine right', () => {
-  const state = fixture();
-  state.extraInfo = true;
-  const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  assert.equal(
-    lines.length,
-    6,
-    'subject ×2 wrap, dim seam, identity row, dim seam, extra row',
-  );
-  assert.equal(lines[2] ?? '', '┈'.repeat(120), 'the dim seam under the subject');
-  const extra = lines[5] ?? '';
-  const rawOn = renderHeaderDeck(state, 120, plainTheme as never);
-  assert.equal(
-    rawOn.filter((line) => /^\u001b\[2m/u.test(line)).length,
-    2,
-    'two dim seams while ON — subject and extra-band separators',
-  );
-  assert.ok(extra.includes('48.2%'), 'the machine tail rides left');
-  assert.ok(extra.includes('$5.16'), 'cost stays in the machine tail');
-  assert.match(
-    extra,
-    /\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
-    'engine cluster right: model › thinking ⟩ context › summaries ⟩ quota',
-  );
-  // The context tiles left the machine tail for the engine cluster.
-  const tail = extra.split('\u{27E9} \u{F0F86}')[0] ?? '';
-  assert.equal(tail.includes('\u{F0F86}'), false);
-});
-
-test('the focused-change chip relocates to line 1 right in both states', () => {
-  const off = renderHeaderDeck(fixture(), 120, plainTheme as never).map(plain);
-  assert.match(off.at(-1) ?? '', /\(unfocus openspec\)$/u);
-  assert.doesNotMatch(off.at(-1) ?? '', /GPT-5\.6 Sol/u);
-
-  const on = fixture();
-  on.extraInfo = true;
-  on.header = {
-    ...(on.header as NonNullable<typeof on.header>),
-    title: parseDeckTitleState({
-      v: 2 as const,
-      subject: 'Subject',
-      work: { change: 'eight-section-deck' },
-      waiver: null,
-    }),
-  };
-  const lines = renderHeaderDeck(on, 120, plainTheme as never).map(plain);
-  assert.match(lines[2] ?? '', /󰈙 eight-section-deck$/u);
-  assert.equal(lines[0] ?? '', '󰆧 󰓦 󱁉 󰒘 ⟩ Subject', 'the chips lead the subject');
 });
 
 // --- Step 2.1: line 2 on the title-state contract ---------------------------
@@ -961,30 +891,6 @@ function titleFixture(overrides: { title?: unknown }): HeaderDeckState {
   return state;
 }
 
-test('renders line 2 as Subject with the Work label on the right', () => {
-  const state = titleFixture({
-    title: { ...IDLE_TITLE, work: WORK_TITLE },
-  });
-
-  const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  const titleRow = lines.find((line) => line.includes('Pivot cockpit')) ?? '';
-  assert.ok(titleRow.includes('Pivot cockpit to pure pi-starship-header chrome'));
-  // Layout law 2026-11-10 amended (reorder-deck-frame): line 2 carries
-  // the progress fields; the slug lives on the engine row's right end.
-  assert.ok(titleRow.includes('plan 0/1 › 1/4'));
-  const state2 = { ...state, extraInfo: true };
-  const engineLine = plain(
-    renderHeaderDeck(state2, 120, plainTheme as never).find((line) =>
-      line.includes('48.2%'),
-    ) ?? '',
-  );
-  assert.doesNotMatch(
-    engineLine,
-    /eight-section-deck/u,
-    'the slug left the engine cluster',
-  );
-});
-
 test('an absent work slot renders an empty tile — no sentinel narration', () => {
   const state = titleFixture({ title: IDLE_TITLE });
 
@@ -1017,38 +923,6 @@ test('renders the dim no-subject placeholder when the subject is null', () => {
   assert.doesNotMatch(titleRow, /󰠭\s+⟩/u);
   // The work slot stays silent — absent facts remove their slots.
   assert.equal(titleRow.includes('no change owns the moment'), false);
-});
-
-test('colors the Work tile by state and narrows in stages', () => {
-  const state = titleFixture({
-    title: { ...IDLE_TITLE, work: WORK_TITLE },
-  });
-  const colors: string[] = [];
-  const theme = {
-    fg: (name: string, text: string) => {
-      colors.push(`${name}:${plain(text)}`);
-      return text;
-    },
-    bold: (text: string) => text,
-  };
-
-  renderHeaderDeck(state, 120, theme as never);
-  assert.ok(colors.includes('success:󰈙 eight-section-deck'));
-  assert.ok(colors.includes('accent:󰈙 plan 0/1'));
-  assert.ok(colors.includes('accent: › '));
-  assert.ok(colors.includes('accent:1/4'));
-
-  // 39 columns: the whole slot yields to the band fit.
-  const narrow = renderHeaderDeck(state, 39, plainTheme as never).map(plain);
-  assert.ok((narrow[0] ?? '').includes('Pivot cockpit'));
-  assert.equal((narrow[2] ?? '').includes('plan 0/1'), false);
-
-  // 45 columns: compact yields the dim next-step only — identity and
-  // progress survive; the item glyph retired with the collector path.
-  const mid = renderHeaderDeck(state, 45, plainTheme as never).map(plain);
-  assert.ok((mid[0] ?? '').includes('plan 0/1'));
-  assert.ok((mid[0] ?? '').includes('1/4'));
-  assert.equal((mid[0] ?? '').includes('󰄱'), false);
 });
 
 test('the left band renders accent unconditionally — it can never mirror openspec', () => {
@@ -1117,30 +991,9 @@ test('wraps a long subject onto a continuation line', () => {
   assert.ok((lines[first + 1] ?? '').includes('machinery'));
 });
 
-// --- Step 2.2: the extra-info band (simplify-deck-band) ---------------------
+// --- Round 4 (Human verdict 2026-12-01): no hidden band; clusters ride lines 1–2 ---
 
-test('hides the extra band by default; live or idle, the band stays quiet', () => {
-  const idle = renderHeaderDeck(fixture(), 120, plainTheme as never).map(plain);
-  // OFF (default): line 1, dotted rule, the wrapped subject — nothing else.
-  assert.equal(idle.length, 4);
-  // Exactly one full-width dotted line while OFF — the primary rule; the
-  // dim toggle seam renders only when the band is on.
-  assert.equal(idle.filter((line) => /^┈+$/u.test(line)).length, 1);
-  assert.equal(
-    idle.some((line) => line.includes('48.2%')),
-    false,
-  );
-  assert.equal(
-    idle.some((line) => line.includes('GPT-5.6 Sol')),
-    false,
-  );
-
-  const live = titleFixture({ title: IDLE_TITLE });
-  const liveLines = renderHeaderDeck(live, 120, plainTheme as never).map(plain);
-  assert.equal(liveLines.length, 3, 'no band returns while OFF, whatever the state');
-});
-
-test('colors the model cluster by its engine semantics on the extra band', () => {
+test('colors the model cluster by its engine semantics on line 1', () => {
   const colors: string[] = [];
   const theme = {
     fg: (name: string, text: string) => {
@@ -1150,7 +1003,6 @@ test('colors the model cluster by its engine semantics on the extra band', () =>
     bold: (text: string) => text,
   };
   const state = fixture();
-  state.extraInfo = true;
   renderHeaderDeck(state, 120, theme as never);
   assert.ok(
     colors.some(
@@ -1182,7 +1034,7 @@ test('relocates companion chips to line 1 right and bolds them', () => {
   const lines = renderHeaderDeck(state, 120, theme as never).map(plain);
   const identityRow = lines.at(-1) ?? '';
   assert.ok(identityRow.includes('~/galactica'));
-  assert.match(identityRow, /\(unfocus openspec\)$/u);
+  assert.match(identityRow, /\$5\.16$/u, 'the machine tail closes the identity row');
   assert.doesNotMatch(identityRow, /GPT-5\.6 Sol/u, 'the engine left the identity row');
   assert.match(lines[0] ?? '', /\u{F04E6}/u, 'the chips lead the subject');
   assert.ok(bolded.includes('\u{F04E6}'), 'chips stay bold');
@@ -1202,10 +1054,9 @@ test('keeps companion chips on line 1 right while the path yields first', () => 
   }
   // simplify-deck-band: the focus chip rides the identity row at every
   // width; the engine cluster only lives on the extra band.
-  assert.match(
-    plain(renderHeaderDeck(state, 79, plainTheme as never).at(-1) ?? ''),
-    /\(unfocus openspec\)$/u,
-    'the chip still rides the identity row at 79',
+  assert.ok(
+    plain(renderHeaderDeck(state, 79, plainTheme as never).at(-1) ?? '').includes('~/'),
+    'the identity row survives at 79 (the tail yields first)',
   );
   assert.doesNotMatch(
     plain(renderHeaderDeck(state, 79, plainTheme as never).at(-1) ?? ''),
@@ -1255,9 +1106,8 @@ test('keeps the devbox chip leading the corner off the path', () => {
   );
 });
 
-test('flame leads the machine group on the extra band; the engine closes right', () => {
-  const state = fixture();
-  state.extraInfo = true;
+test('flame leads the machine tail on line 2; the engine with its calendar closes line 1', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
   state.footerTelemetry = {
     totalCost: 5.16,
     quotaWindows: [
@@ -1270,37 +1120,26 @@ test('flame leads the machine group on the extra band; the engine closes right',
     ],
   };
   const lines = renderHeaderDeck(state, 160, plainTheme as never).map(plain);
-  const extra = lines.at(-1) ?? '';
-  const flameAt = extra.indexOf('82%');
-  // simplify-deck-band: the machine tail rides the extra band left; the
-  // engine cluster (with its calendar) closes the row right.
-  const machineAt = extra.indexOf('48.2%');
-  const mcpAt = extra.indexOf('3/3');
-  const costAt = extra.indexOf('$5.16');
+  const tail = lines[2] ?? '';
+  const flameAt = tail.indexOf('82%');
+  const machineAt = tail.indexOf('48.2%');
+  const mcpAt = tail.indexOf('3/3');
+  const costAt = tail.indexOf('$5.16');
   assert.ok(flameAt >= 0 && machineAt > flameAt, 'quota flame leads the machine tail');
   assert.ok(mcpAt > machineAt, 'mcp rides the machine tail');
   assert.ok(costAt > mcpAt, 'global cost anchors the row');
-  const engineAt = extra.indexOf('GPT-5.6 Sol');
-  const calendarAt = extra.indexOf('12%');
+  const engine = lines[0] ?? '';
+  const engineAt = engine.indexOf('GPT-5.6 Sol');
+  const calendarAt = engine.indexOf('12%');
   assert.ok(
-    engineAt > costAt && calendarAt > engineAt,
-    'the engine with its calendar closes the extra band right',
+    engineAt >= 0 && calendarAt > engineAt,
+    'the engine with its calendar closes line 1',
   );
-  assert.ok(
-    extra.includes('(unfocus openspec)') === false,
-    'the chip left the extra band',
-  );
-  assert.equal(lines.length, 5, 'clean five-row deck with the band on');
-  // Narrow: the extra row has the full width — the whole tail rides.
-  const narrowBottom = plain(
-    renderHeaderDeck(state, 62, plainTheme as never).at(-1) ?? '',
-  );
-  assert.ok(narrowBottom.includes('82%'), 'the flame rides the extra band at 62');
-  assert.equal(
-    narrowBottom.includes('🔔'),
-    false,
-    'the notice yields wholesale at extreme narrow',
-  );
+  assert.equal(lines.length, 3, 'three-row deck, nothing hidden');
+  // Narrow: the tail yields right-to-left so the identity never drops.
+  const narrow = renderHeaderDeck(state, 62, plainTheme as never).map(plain);
+  assert.ok((narrow.at(-1) ?? '').includes('~/galactica'), 'identity survives at 62');
+  assert.equal(narrow.join('\n').includes('🔔'), false);
 });
 
 test('the warning left the deck; renderWarningLine speaks below the prompt', () => {
@@ -1322,9 +1161,10 @@ test('the warning left the deck; renderWarningLine speaks below the prompt', () 
   );
   assert.match(
     lines.at(-1) ?? '',
-    /\/pi-status \(unfocus openspec\)$/u,
-    'the chip rides the identity row beside the alert',
+    /⟩ \/pi-status ⟩ /u,
+    'the alert rides the identity row',
   );
+  assert.match(lines.at(-1) ?? '', /\$5\.16$/u, 'then the machine tail');
   assert.deepEqual(
     renderWarningLine(state, 160, plainTheme as never).map(plain),
     ['🔔 graphify stale · update recommended'],
@@ -1338,7 +1178,11 @@ test('the warning left the deck; renderWarningLine speaks below the prompt', () 
   // line at 160, so the OFF frame is three rows.
   assert.equal(clean.length, 3, 'the OFF frame ends at the subject');
   assert.equal(clean.join('\n').includes('🔔'), false);
-  assert.doesNotMatch(clean.join('\n'), /63%/u, 'no quota speaks while OFF');
+  assert.match(
+    plain(clean[0] ?? ''),
+    /GPT-5\.6 Sol/u,
+    'the engine speaks on line 1 (round 4)',
+  );
   // Severity counts (line 1) and notices stay distinct surfaces.
   assert.match(plain(clean.at(-1) ?? ''), /⟩ \/pi-status/u);
   assert.deepEqual(
@@ -1350,7 +1194,9 @@ test('the warning left the deck; renderWarningLine speaks below the prompt', () 
 
 test('machine corner yields right-to-left in frozen order; identity never drops', () => {
   const state = fixture();
-  const machine = ['48.2%', '268M', '3/3', '38%', '\u{F039E} 2', '$5.16'];
+  // Context and summaries live on line 1 now; the tail's frozen order is
+  // cpu › memory › mcp › cost.
+  const machine = ['48.2%', '268M', '3/3', '$5.16'];
   for (let width = 20; width <= 130; width += 1) {
     const rendered = renderHeaderDeck(state, width, plainTheme as never);
     const subjectLine = plain(rendered[0] ?? '');
@@ -1379,29 +1225,22 @@ test('machine corner yields right-to-left in frozen order; identity never drops'
   }
 });
 
-test('opens the deck with a dotted rule; the dim seam only tops the extra band', () => {
-  // Single-line subject at this width so the OFF band count is fixed at
-  // three (simplify-deck-band: no activity, no spans, no machine row).
-  const off = renderHeaderDeck(
-    titleFixture({ title: IDLE_TITLE }),
-    100,
-    plainTheme as never,
-  ).map(plain);
+test('opens the deck with one dotted rule beneath line 1; nothing else', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  Object.assign(state, {
+    cwd: '~/projects/pi-stardeck',
+    branch: 'main',
+    git: { staged: 0, modified: 0, untracked: 0, conflicts: 0 },
+  });
+  const off = renderHeaderDeck(state, 100, plainTheme as never).map(plain);
   assert.equal(off.length, 3);
   assert.equal(
     off[1] ?? '',
     '┈'.repeat(100),
-    'dim dotted rule between subject and identity',
+    'the dotted rule between subject and identity',
   );
-  assert.match(off[2] ?? '', /^\u{F07B} ~\/galactica/u);
-
-  const on = titleFixture({ title: IDLE_TITLE });
-  on.extraInfo = true;
-  const lines = renderHeaderDeck(on, 100, plainTheme as never).map(plain);
-  assert.equal(lines.length, 5, 'subject, seam, identity, seam, extra');
-  assert.equal(lines[1] ?? '', '┈'.repeat(100), 'the dim seam tops the identity row');
-  assert.ok((lines[4] ?? '').includes('48.2%'));
-  assert.match(lines[4] ?? '', /\u{F06A9}/u, 'the engine cluster closes the deck');
+  assert.match(off[2] ?? '', /^\u{F07B} ~\/projects\/pi-stardeck/u);
+  assert.match(off[2] ?? '', /\$5\.16$/u, 'the machine tail closes the deck');
 });
 
 // --- Step 2.4: the two accepted mockups as lockstep fixtures ----------------
@@ -1428,22 +1267,19 @@ test('renders the accepted idle mockup at wide widths', () => {
     ...(state.header as NonNullable<typeof state.header>),
     title: parseDeckTitleState(IDLE_TITLE),
   };
-
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  // simplify-deck-band: the OFF daily view is three rows — line 1 with the
-  // focus chip right, the dotted rule in the rule color, the subject.
+  // Round 4 (Human sketch 2026-12-01): three rows — the subject with the
+  // engine cluster closing line 1, the dotted rule, the identity row with
+  // the machine tail closing line 2.
   assert.equal(lines.length, 3);
-  // The subject leads, chips first.
   assert.match(
     lines[0] ?? '',
-    /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} Pivot cockpit to pure pi-starship-header chrome$/u,
+    /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} Pivot cockpit to pure pi-starship-header chrome\s+\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
   );
-  // The dim dotted seam separates subject from the identity row.
   assert.equal(lines[1] ?? '', '┈'.repeat(120), 'the dim seam under the subject');
-  // The identity row: path › git, the focus chip anchoring the right.
   assert.match(
     lines[2] ?? '',
-    /^\u{F07B} ~\/projects\/pi-stardeck \u{27E9} \u{E725} main \u{203A} \u{F00C} clean\s+\(unfocus openspec\)$/u,
+    /^\u{F07B} ~\/projects\/pi-stardeck \u{27E9} \u{E725} main \u{203A} \u{F00C} clean\s+\u{F035B} 48\.2% \u{203A} \u{F061A} 268M \u{203A} 3\/3 \u{27E9} \u{F0726} \$5\.16$/u,
   );
   assert.equal(lines.join('\n').includes('healthy'), false);
 });
@@ -1451,7 +1287,6 @@ test('renders the accepted idle mockup at wide widths', () => {
 test('renders the accepted mid-work mockup at wide widths', () => {
   const state = mockupDeckState();
   state.git = { staged: 0, modified: 2, untracked: 0, conflicts: 0 };
-  state.extraInfo = true;
   state.header = {
     ...(state.header as NonNullable<typeof state.header>),
     title: parseDeckTitleState({
@@ -1464,31 +1299,22 @@ test('renders the accepted mid-work mockup at wide widths', () => {
       },
     }),
   };
-
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  // simplify-deck-band ON: five rows — the chip rides line 1 right, the
-  // git segment yields its width (`ma…`), the extra band closes the deck.
-  assert.match(
-    lines[2] ?? '',
-    /^\u{F07B} ~\/projects\/pi-stardeck \u{27E9} \u{E725} main \u{203A} \u{F040} 2\s+󰈙 eight-section-deck$/u,
-  );
-  // At 100 the path truncates (`~/project…`) while the chip rides.
-  const hundred = renderHeaderDeck(state, 100, plainTheme as never).map(plain);
-  assert.match(hundred[2] ?? '', /main \u{203A} \u{F040} 2\s+󰈙 eight-section-deck$/u);
-  // The subject leads with its work tile; the dim seam tops the extra
-  // band; the dotted rule in the rule color separates it from the
-  // identity row.
+  // Round 4: the work tile no longer rides line 1; the engine cluster does.
   assert.match(
     lines[0] ?? '',
-    /^\u{F01A7} [^\u{F07B}]*Pivot cockpit to pure pi-starship-header chrome\s+󰈙 plan 0\/1 › 1\/4$/u,
+    /^\u{F01A7} [^\u{F07B}]*Pivot cockpit to pure pi-starship-header chrome\s+\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
   );
   assert.equal(lines[1] ?? '', '┈'.repeat(120), 'the dim seam under the subject');
   assert.match(
-    lines[4] ?? '',
-    /^\u{F035B} 48\.2% \u{203A} \u{F061A} 268M \u{203A} 3\/3 \u{27E9} \u{F0726} \$5\.16\s+\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
+    lines[2] ?? '',
+    /^\u{F07B} ~\/projects\/pi-stardeck \u{27E9} \u{E725} main \u{203A} \u{F040} 2\s+\u{F035B} 48\.2% \u{203A} \u{F061A} 268M \u{203A} 3\/3 \u{27E9} \u{F0726} \$5\.16$/u,
   );
-  assert.equal(lines[3] ?? '', '┈'.repeat(120), 'the dim seam over the extra band');
-  assert.equal(lines.length, 5);
+  // At 100 the same frame holds — the cluster keeps its room.
+  const hundred = renderHeaderDeck(state, 100, plainTheme as never).map(plain);
+  assert.match(hundred[2] ?? '', /main \u{203A} \u{F040} 2\s+\u{F035B} 48\.2%/u);
+  assert.equal(hundred.length, 3);
+  assert.equal(lines.length, 3);
 });
 
 test('renders both mockups identically at 100 and 120 columns', () => {
@@ -1501,13 +1327,10 @@ test('renders both mockups identically at 100 and 120 columns', () => {
     const lines = renderHeaderDeck(state, width, plainTheme as never).map(plain);
     assert.ok((lines[0] ?? '').includes('Pivot cockpit'), String(width));
     assert.ok((lines.at(-1) ?? '').includes('~/project'), String(width));
-    // OFF stays three rows at every width — the extra band never leaks.
+    // Three rows at every width; both clusters always speak.
     assert.equal(lines.length, 3, String(width));
-    assert.equal(
-      lines.some((line) => line.includes('48.2%')),
-      false,
-      String(width),
-    );
+    assert.ok((lines[0] ?? '').includes('GPT-5.6 Sol'), String(width));
+    assert.ok((lines.at(-1) ?? '').includes('48.2%'), String(width));
     assert.equal(
       lines.some((line) => line.includes('awaiting Human')),
       false,
@@ -1544,10 +1367,12 @@ test('a bare deck closes with the machine tail alone — no sentinel narration',
     false,
     'no warning rides the deck',
   );
-  assert.ok(
-    (warnedLines.at(-1) ?? '').includes('(unfocus openspec)'),
-    'the chip still rides the identity row right',
+  assert.equal(
+    warnedLines.join('\n').includes('(unfocus openspec)'),
+    false,
+    'no placeholder rides a bare deck (round 4)',
   );
+  assert.ok(true);
   assert.deepEqual(
     renderWarningLine(warned, 120, plainTheme as never).map(plain),
     ['🔔 appa unreachable'],
@@ -1561,7 +1386,6 @@ test('a bare deck closes with the machine tail alone — no sentinel narration',
 
   const bare: HeaderDeckState = {
     ...titleFixture({ title: IDLE_TITLE }),
-    extraInfo: true,
     compactionCount: 0,
     resources: undefined,
     footerTelemetry: undefined,
@@ -1683,7 +1507,6 @@ test('the warning line rides every width below the prompt', () => {
 
 test('keeps the notice slot sentinel-only when clean', () => {
   const state = titleFixture({ title: IDLE_TITLE });
-  state.extraInfo = true;
   state.header = {
     ...(state.header as NonNullable<typeof state.header>),
     diagnostics: {
@@ -1797,35 +1620,6 @@ test('a waiver matching no live notice text is inert', () => {
 
 // --- fleet-rows: the section between the rules --------------------------------
 
-test('fleet rows sit below the identity row, between two dotted rules', () => {
-  const state = titleFixture({ title: IDLE_TITLE });
-  state.fleet = [
-    {
-      agent: 'scout',
-      async: true,
-      attention: false,
-      toolClass: 'grepping',
-      turnCount: 2,
-      toolCount: 4,
-    },
-    { agent: 'reviewer', async: false, attention: true, toolClass: 'editing' },
-  ];
-
-  const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
-  // Human verdict 2026-12-01: identity stays anchored under the subject; the
-  // fleet section follows under its own dotted rule, and Pi's solid editor
-  // rule — not a second dotted rule — closes it.
-  assert.equal(rules.length, 2);
-  assert.doesNotMatch(lines[rules[1]! + 3] ?? '', /^┈+$/u);
-  assert.equal(lines[rules[0]! + 1]?.startsWith('\u{F07B} '), true);
-  assert.ok(lines[rules[1]! + 1]?.includes('󰚩 scout'));
-  assert.ok(lines[rules[1]! + 2]?.includes('[󰱱 needs you]'));
-  // The fleet section renders in the OFF daily view too — it is a glance,
-  // not extra info.
-  assert.equal(state.extraInfo, false);
-});
-
 test('an empty or absent fleet leaves the deck byte-identical', () => {
   const withEmpty = titleFixture({ title: IDLE_TITLE });
   withEmpty.fleet = [];
@@ -1833,5 +1627,80 @@ test('an empty or absent fleet leaves the deck byte-identical', () => {
   assert.deepEqual(
     renderHeaderDeck(withEmpty, 120, plainTheme as never).map(plain),
     renderHeaderDeck(without, 120, plainTheme as never).map(plain),
+  );
+});
+
+// --- round 4 (Human verdict 2026-12-01): no hidden band; clusters ride lines 1–2
+
+test('the engine cluster rides line 1 right and the machine tail line 2 right — no extra band', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  Object.assign(state, {
+    model: 'GPT-5.6 Sol',
+    thinking: 'high',
+    contextPercent: 38,
+    contextWindow: 128 * 1024,
+    contextTokens: 32 * 1024,
+    compactionCount: 2,
+    resources: {
+      cpuPercent: 48.2,
+      memoryBytes: 268 * 1024 * 1024,
+      cpuWarning: false,
+      memoryWarning: false,
+    },
+    footerTelemetry: { totalCost: 5.16, quotaPercent: 63 },
+  });
+  const lines = renderHeaderDeck(state, 160, plainTheme as never).map(plain);
+  // Three rows, one rule: the daily deck never changes height.
+  assert.equal(lines.length, 3);
+  assert.equal(lines.filter((line) => /^┈+$/u.test(line)).length, 1);
+  assert.match(
+    lines[0] ?? '',
+    /\u{F06A9} GPT-5\.6 Sol \u{203A} high \u{27E9} \u{F0F86} 38% \u{203A} \u{F039E} 2 \u{27E9} \u{F241} 63%$/u,
+  );
+  assert.ok((lines[0] ?? '').includes('Pivot cockpit'), 'subject still leads');
+  assert.match(lines[2] ?? '', /^\u{F07B} ~\/galactica \u{27E9}/u);
+  assert.ok((lines[2] ?? '').includes('48.2%'), 'machine tail on line 2');
+  assert.ok((lines[2] ?? '').endsWith('$5.16'), 'tail closes right with cost');
+  assert.equal(lines.join('\n').includes('unfocus openspec'), false);
+});
+
+test('a long subject wraps before the engine cluster yields below the model; the tail keeps line 2', () => {
+  const state = titleFixture({
+    title: {
+      ...IDLE_TITLE,
+      subject:
+        'A deliberately long session subject that cannot possibly share a narrow line with the engine cluster',
+    },
+  });
+  Object.assign(state, {
+    cwd: '~/x',
+    branch: 'main',
+    git: { staged: 0, modified: 0, untracked: 0, conflicts: 0 },
+  });
+  const lines = renderHeaderDeck(state, 100, plainTheme as never).map(plain);
+  assert.ok((lines[0] ?? '').includes('GPT-5.6 Sol'), 'the model never leaves line 1');
+  assert.ok(
+    lines.slice(1).some((line) => line.includes('engine cluster')),
+    'the subject wraps onto a continuation line, never truncates',
+  );
+  assert.equal(lines[0]?.endsWith('…'), false);
+  assert.ok((lines.at(-1) ?? '').includes('$5.16'), 'the tail keeps line 2');
+  for (const line of lines) assert.ok(visibleWidth(line) <= 100);
+});
+
+test('the fleet section opens with a dotted rule and a dim label, closed by no rule of its own', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.fleet = [
+    { agent: 'scout', async: true, attention: false, toolClass: 'grepping' },
+  ];
+  const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
+  const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
+  assert.equal(rules.length, 2);
+  assert.equal(lines[rules[1]! + 1], '󰚩 fleet');
+  assert.ok(lines[rules[1]! + 2]?.includes('󰚩 scout'));
+  assert.equal(
+    lines.at(-1)?.includes('scout'),
+    true,
+    'rows are last; the editor rule closes',
   );
 });

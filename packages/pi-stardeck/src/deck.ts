@@ -11,8 +11,7 @@ import type {
 } from './gauge.ts';
 import type { ResourceTelemetry } from './process-resources.ts';
 import { formatDeckCountdown } from './gauge.ts';
-import { deckWorkSegments, OPEN_SPEC_ICON } from './title-state.ts';
-import { renderFleetRows, type FleetRow } from './fleet.ts';
+import { renderFleetLabel, renderFleetRows, type FleetRow } from './fleet.ts';
 
 export interface HeaderDeckModeRail {
   plain: string;
@@ -23,9 +22,6 @@ export interface HeaderDeckState {
   header: HeaderSnapshot | null;
   cwd: string;
   devbox: boolean;
-  /** Extra-info band visibility (simplify-deck-band): settings default,
-   * `/stardeck-extra` session toggle. */
-  extraInfo: boolean;
   branch: string;
   gitAvailable: boolean;
   git: GitStatusSummary;
@@ -222,22 +218,6 @@ function alignedSingleRow(left: string, right: string, width: number): string {
   const fittedLeft = truncateToWidth(left, width - rightWidth - 1, '…');
   const gap = Math.max(1, width - visibleWidth(fittedLeft) - rightWidth);
   return `${fittedLeft}${' '.repeat(gap)}${right}`;
-}
-
-function workTile(state: HeaderDeckState, theme: Theme, width: number): string {
-  // Line 2 right: Work — derived from OpenSpec focus, never authored here.
-  // Width policy: the full tile from 56; 40–55 the attention/progress side
-  // yields first and the item count survives longest; below 40 the slot
-  // stays empty. A work slot without facts renders nothing — absent facts
-  // remove their slots, never sentinel dashes or narration.
-  if (width < 40) return '';
-  const title = state.header?.title ?? null;
-  if (!title) return '';
-  const work = title.work;
-  if (!work) return '';
-  return deckWorkSegments(work, width < 56)
-    .map((segment) => color(theme, segment.color, segment.text, segment.bold === true))
-    .join('');
 }
 
 /** The band's current label slot is retired (simplify-deck-band): the
@@ -542,10 +522,9 @@ function machineCornerNotices(
   return '';
 }
 
-function modelGroupLeft(state: HeaderDeckState, theme: Theme): string {
-  // Extra-info row right (simplify-deck-band): fully global — model ›
-  // thinking, then context (+ compaction summary), then the long-horizon
-  // quota (weekly calendar, or whole-session percent when no windows).
+/** The engine cluster's groups, dropping right-to-left: model › thinking,
+ * then context (+ compaction summary), then the long-horizon quota. */
+function engineSegments(state: HeaderDeckState, theme: Theme): string[] {
   const groups = [globalLeft(state, theme)];
   const context = contextTiles(state, theme);
   if (context.length > 0) {
@@ -553,7 +532,7 @@ function modelGroupLeft(state: HeaderDeckState, theme: Theme): string {
   }
   const quota = simpleQuotaTile(state, theme);
   if (quota) groups.push(quota);
-  return groups.join(` ${semanticSeparator(theme)} `);
+  return groups;
 }
 
 function simpleQuotaTile(state: HeaderDeckState, theme: Theme): string {
@@ -655,10 +634,11 @@ export function renderHeaderDeck(
   // The extra band's top border keeps its dim wrapper as the toggle's own
   // seam.
   const dottedRule = `\u001b[2m${color(theme, 'text', '┈'.repeat(boundedWidth))}\u001b[22m`;
-  // Line 2 (four-line deck): the Subject leads with Work on the right end
-  // (Human amendment 2026-10-23 — no clock, no chrome). Narrow frames: the
-  // Work slot yields before the Subject does.
-  const titleRight = workTile(state, theme, boundedWidth);
+  // Line 1 right (round 4, Human verdict 2026-12-01): the engine cluster —
+  // model › thinking ⟩ context › summaries ⟩ quota — rides beside the
+  // subject, reserving its room so the Human-owned subject wraps rather
+  // than truncates; below 24 cells of subject room it yields entirely.
+  const engineGroups = engineSegments(state, theme);
   // Post-verdict reshape: the identity chips LEAD the subject —
   // `chips ⟩ subject` — and the path/git row moves below the subject seam.
   const identity = identityCluster(state, theme);
@@ -666,59 +646,85 @@ export function renderHeaderDeck(
     text: `${identity.text} ${semanticSeparator(theme)} `,
     width: visibleWidth(identity.text) + 3,
   };
-  const focusLines = titleBandLines(state, boundedWidth, theme, lead);
+  // The cluster yields right-to-left (quota, summaries, context — model ›
+  // thinking last) to keep the subject on one line; the subject wraps only
+  // when even the model cannot share it, and never truncates for chrome.
+  const separator = ` ${semanticSeparator(theme)} `;
+  // Measured unwrapped, so the cluster compacts before the subject wraps.
+  const naturalLine = titleBandLines(state, 1_000, theme, lead)[0] ?? '';
+  const naturalWidth = lead.width + visibleWidth(naturalLine);
+  let keep = engineGroups.length;
+  while (
+    keep > 1 &&
+    naturalWidth + 1 + visibleWidth(engineGroups.slice(0, keep).join(separator)) >
+      boundedWidth
+  ) {
+    keep -= 1;
+  }
+  let engineRight =
+    boundedWidth - visibleWidth(engineGroups.slice(0, keep).join(separator)) - 1 >= 24
+      ? engineGroups.slice(0, keep).join(separator)
+      : '';
+  const subjectRoom = Math.max(24, boundedWidth - visibleWidth(engineRight) - 1);
+  let focusLines = titleBandLines(state, subjectRoom, theme, lead);
+  // Never truncate for chrome: bandWrap caps at two lines and drops the
+  // tail silently, so compare content — when the cluster's room would cost
+  // the Human-owned title its last word, the cluster yields entirely.
+  if (engineRight !== '') {
+    // Wrapping only inserts breaks, so the band is complete exactly when its
+    // collapsed text equals the title's.
+    const collapse = (lines: string[]): string =>
+      lines
+        .map((line) => line.replace(ANSI_ESCAPE, ''))
+        .join(' ')
+        .replace(/\s+/gu, ' ')
+        .trim();
+    const whole = titleBandLines(state, boundedWidth, theme, lead);
+    if (
+      collapse(focusLines) !== collapse([naturalLine]) &&
+      collapse(whole) === collapse([naturalLine])
+    ) {
+      focusLines = whole;
+      engineRight = '';
+    }
+  }
   focusLines[0] = `${lead.text}${focusLines[0] ?? ''}`;
   const titleRows = [
-    alignedSingleRow(focusLines[0] ?? '', titleRight, boundedWidth),
+    alignedSingleRow(focusLines[0] ?? '', engineRight, boundedWidth),
     ...focusLines.slice(1),
   ];
 
-  // Line 1 right (simplify-deck-band): the focused-change chip moved here
-  // from the machine row and rides both toggle states — but yields below
-  // 20 remaining cells, exactly as the engine it replaced did, so the
-  // identity cluster never truncates for chrome. The severity alert keeps
-  // its rider slot just before the chip.
-  const focusSpec = safeText(state.header?.title?.work?.change ?? '');
-  const aimRight =
-    focusSpec === ''
-      ? color(theme, 'dim', '(unfocus openspec)')
-      : color(theme, 'success', `${OPEN_SPEC_ICON} ${focusSpec}`);
-  const chipRight = boundedWidth - visibleWidth(aimRight) - 1 >= 20 ? aimRight : '';
-  const alert = statusAlertTile(
-    state,
-    Math.max(0, boundedWidth - visibleWidth(chipRight) - 2),
-    theme,
-    lineColor,
+  // Line 2 right: the severity alert, then the machine tail (resources ›
+  // cost), which yields right-to-left so the identity never drops. The
+  // OpenSpec aim chip is retired with OpenSpec.
+  const identityLeft = projectDeckLeft(state, theme, boundedWidth);
+  // The alert compacts only when the row itself is narrow (the path
+  // truncates beside it); the tail then yields so the identity never drops.
+  const alert = statusAlertTile(state, Math.max(0, boundedWidth - 2), theme, lineColor);
+  const tailRoom = Math.max(
+    0,
+    boundedWidth - visibleWidth(identityLeft) - visibleWidth(alert) - 3,
   );
+  const tail = machineCornerNotices(state, theme, tailRoom);
+  const machineRight = alert
+    ? `${alert}${tail ? ` ${semanticSeparator(theme)} ${tail}` : ''}`
+    : tail;
   const identityLine = alignedSingleRow(
-    projectDeckLeft(state, theme, boundedWidth),
-    alert ? `${alert} ${chipRight}`.trimEnd() : chipRight,
+    identityLeft,
+    machineRight.trimEnd(),
     boundedWidth,
   );
-  // Post-verdict reshape: subject (chips leading) / dim seam / identity
-  // row / and — when the extra band is on — a second dim seam over the
-  // machine tail and engine cluster.
-  // fleet-rows: the live fleet sits BELOW the identity row (Human verdict
-  // 2026-12-01) — identity stays anchored under the subject, the fleet
-  // opens with its own dotted rule, and Pi's solid editor rule closes it;
-  // a deck without a fleet keeps exactly one rule.
+  // fleet-rows (round 4): below identity — a dotted rule, a dim label, the
+  // rows; Pi's solid editor rule closes the section, so a deck without a
+  // fleet keeps exactly one rule.
   const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
   const rows: string[] = [
     ...titleRows,
     dottedRule,
     identityLine,
-    ...(fleetLines.length > 0 ? [dottedRule, ...fleetLines] : []),
+    ...(fleetLines.length > 0
+      ? [dottedRule, renderFleetLabel(theme), ...fleetLines]
+      : []),
   ];
-  if (state.extraInfo) {
-    const engineRight = modelGroupLeft(state, theme);
-    const machineTail = machineCornerNotices(
-      state,
-      theme,
-      Math.max(0, boundedWidth - visibleWidth(engineRight) - 1),
-    );
-    if (machineTail !== '' || engineRight !== '') {
-      rows.push(dottedRule, alignedSingleRow(machineTail, engineRight, boundedWidth));
-    }
-  }
   return rows.map((line) => fitWithoutDanglingSeparator(line, boundedWidth));
 }

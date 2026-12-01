@@ -133,8 +133,8 @@ test('editor-deck publishes a renderer without registering an above-editor widge
   });
   assert.deepEqual(
     commands.map(({ name }) => name),
-    ['stardeck-extra'],
-    'the extra-info toggle is the only deck command',
+    [],
+    'the deck registers no command (round 4: the toggle retired with the band)',
   );
   handlers.get('session_start')?.[0]?.({}, ctx);
 
