@@ -18,13 +18,6 @@
 
 export const DECK_TITLE_STATE_VERSION = 2 as const;
 
-/** Short target label bound from the accepted schema (Human amendment
- * 2026-10-24: 48 → 120, mirroring the status producer — the deck's
- * render-time width crop owns the real limit now). Kept exported for
- * contract parity even though the activity target it bounded is no
- * longer rendered. */
-export const DECK_TITLE_TARGET_MAX = 120;
-
 const SUBJECT_MAX = 180;
 const IDENTIFIER_MAX = 120;
 const TASK_ID_MAX = 32;
@@ -129,71 +122,3 @@ export function parseDeckTitleState(value: unknown): DeckTitleState | null {
 }
 
 /** One colored piece of the Work label. */
-export type DeckWorkSegment = { text: string; color: string; bold?: boolean };
-
-/**
- * The Work label as colored segments — the render law (observe-room-aim
- * 2026-11-11), the room aim printed verbatim:
- *
- * `{change} ⟩ {artifact_name} {artifact-idx} › {task} ⟩ {next-step}`
- *
- * Read as-is, printed as-is: the deck is a printer, not a translator.
- * No prefixes, no relabeling, no mapping into cockpit words. A missing
- * field drops its segment and the separator that led it; absence never
- * becomes zero. Compact width yields the dim `next-step` first —
- * identity and progress survive longest. Separators are chrome with
- * hard deck-wide colors — `›` accent like every minor separator.
- */
-/** The OpenSpec mark — nf-md file-document-outline. One constant: the
- * glyph is a taste choice, the placement is law (both lines). */
-export const OPEN_SPEC_ICON = '󰈙';
-
-export function deckWorkSegments(
-  work: DeckTitleWorkState,
-  compact = false,
-): DeckWorkSegment[] {
-  // Human amendment (reorder-deck-frame, 2026-11-11): the slug moved to
-  // the engine row — the focus spec's home. Line 2 carries the progress
-  // fields and the green action hint (Human-directed 2026-11-11,
-  // move-warning-below-prompt slice 2):
-  // `{icon} {artifact_name} {artifact-idx} › {task} ⟩ {next-step}` — read
-  // as-is, printed as-is; the icon leads the first rendered segment; the
-  // green hint yields first on narrow frames.
-  const segments: DeckWorkSegment[] = [];
-  let iconPending = true;
-  const lead = (segment: DeckWorkSegment): void => {
-    if (iconPending) {
-      iconPending = false;
-      segments.push({ ...segment, text: `${OPEN_SPEC_ICON} ${segment.text}` });
-      return;
-    }
-    segments.push(segment);
-  };
-  if (work.artifactName) {
-    lead({
-      text: work.artifactIdx
-        ? `${work.artifactName} ${work.artifactIdx}`
-        : work.artifactName,
-      color: 'accent',
-    });
-  }
-  if (work.task) {
-    // A separator only follows a segment — a leading one dangles.
-    if (segments.length > 0) {
-      segments.push({ text: ' › ', color: 'accent' });
-    }
-    lead({ text: work.task, color: 'accent' });
-  }
-  if (work.nextStep && !compact) {
-    if (segments.length > 0) segments.push({ text: ' ⟩ ', color: 'accent' });
-    lead({ text: work.nextStep, color: 'success' });
-  }
-  return segments;
-}
-
-/** The plain-text Work label — the segment join without colors. */
-export function formatDeckWorkLabel(work: DeckTitleWorkState): string {
-  return deckWorkSegments(work)
-    .map((segment) => segment.text)
-    .join('');
-}

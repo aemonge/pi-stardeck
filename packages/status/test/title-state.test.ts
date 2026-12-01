@@ -4,16 +4,8 @@ import {
   aimTitleWork,
   buildTitleState,
   parseTitleState,
-  shortenTitleTarget,
   titleStateDebugLine,
 } from '../src/title-state.ts';
-
-const midWorkActivity = {
-  class: 'editing' as const,
-  target: 'packages/header/src/deck.ts',
-  span: 't87',
-  parent: null,
-};
 
 test('parser rejects null, arrays, and non-object payloads', () => {
   assert.equal(parseTitleState(null), null);
@@ -66,7 +58,7 @@ test('parser accepts the aimed shape with the room aim verbatim fields', () => {
       task: '4/12',
       nextStep: 'eospec approve',
     },
-    activity: midWorkActivity,
+    activity: null,
     waiver: null,
   };
   assert.deepEqual(parseTitleState(aimed), aimed);
@@ -136,57 +128,6 @@ test('parser normalizes retired attention facts away instead of rejecting', () =
   );
 });
 
-test('parser rejects malformed activity shapes and targets over 120 chars', () => {
-  const base = { v: 2, subject: null, work: null, waiver: null };
-  assert.equal(
-    parseTitleState({
-      ...base,
-      activity: { class: 'editing', target: 'x'.repeat(121), span: 't1', parent: null },
-    }),
-    null,
-  );
-  assert.equal(
-    parseTitleState({
-      ...base,
-      activity: { class: 'pairing', target: 'deck.ts', span: 't1', parent: null },
-    }),
-    null,
-  );
-  assert.equal(
-    parseTitleState({
-      ...base,
-      activity: { class: 'editing', target: '', span: 't1', parent: null },
-    }),
-    null,
-  );
-  assert.equal(
-    parseTitleState({
-      ...base,
-      activity: { class: 'editing', target: 'deck.ts', span: '', parent: null },
-    }),
-    null,
-  );
-  assert.equal(
-    parseTitleState({
-      ...base,
-      activity: { class: 'editing', target: 'deck.ts', span: 't1', parent: 42 },
-    }),
-    null,
-  );
-  assert.deepEqual(
-    parseTitleState({
-      ...base,
-      activity: {
-        class: 'subagent',
-        target: 'scout',
-        span: 't1:0',
-        parent: 't1',
-      },
-    })?.activity,
-    { class: 'subagent', target: 'scout', span: 't1:0', parent: 't1' },
-  );
-});
-
 test('parser rejects malformed subject and waiver shapes', () => {
   const base = { v: 2, work: null, activity: null, waiver: null };
   assert.equal(parseTitleState({ ...base, subject: 42 }), null);
@@ -223,28 +164,15 @@ test('builder reads the subject entry and renders idle work as null', () => {
   assert.deepEqual(
     buildTitleState({
       subject: { state: 'clear' },
-      activity: midWorkActivity,
     }),
     {
       v: 2,
       subject: null,
       work: null,
-      activity: midWorkActivity,
+      activity: null,
       waiver: null,
     },
   );
-});
-
-test('shortenTitleTarget bounds live labels to 120 characters', () => {
-  assert.equal(shortenTitleTarget('deck.ts'), 'deck.ts');
-  assert.equal(
-    shortenTitleTarget('  packages/status/src/deck.ts  '),
-    'packages/status/src/deck.ts',
-  );
-  const long = 'a'.repeat(140);
-  const shortened = shortenTitleTarget(long);
-  assert.equal(Array.from(shortened).length, 120);
-  assert.ok(shortened.endsWith('…'));
 });
 
 test('builder output round-trips through the defensive parser', () => {
@@ -257,12 +185,6 @@ test('builder output round-trips through the defensive parser', () => {
       task: '4/12',
       nextStep: 'eospec approve',
       mtimeMs: 0,
-    },
-    activity: {
-      class: 'editing',
-      target: shortenTitleTarget('packages/header/src/deck.ts'),
-      span: 't87',
-      parent: null,
     },
   });
   assert.deepEqual(parseTitleState(JSON.parse(JSON.stringify(built))), built);
@@ -285,20 +207,12 @@ test('debug line prints the compact live title-state JSON', () => {
       nextStep: 'eospec approve',
       mtimeMs: 0,
     },
-    activity: {
-      class: 'editing',
-      target: 'packages/header/src/deck.ts',
-      span: 't87',
-      parent: null,
-    },
   });
   const line = titleStateDebugLine(built);
   assert.ok(line.startsWith('title-state: {"v":2,'));
-  assert.ok(
-    line.endsWith(
-      '"activity":{"class":"editing","target":"packages/header/src/deck.ts","span":"t87","parent":null},"waiver":null}',
-    ),
-  );
+  // The activity lane retired: the wire carries `null`, never an observation.
+  assert.ok(line.includes('"activity":null'));
+  assert.ok(line.endsWith(',"waiver":null}'));
   assert.deepEqual(
     parseTitleState(JSON.parse(line.slice('title-state: '.length))),
     built,

@@ -362,3 +362,35 @@ showed nothing while pi-subagents reported `4/4 running`.
   parity) and the publisher fields (~45 assertions for no visible gain);
   `approvalRequired` is a wire flag — delete the deck reader only. Both
   proposed as their own Steps.
+
+## Lean Step (Human: "docs, lean, both!", 2026-12-01)
+
+Pre-flighted by the reviewer lane (round 8 validation); every "never read" claim
+re-verified against the code before deletion.
+
+- Deleted with no reader: `HeaderDeckModeRail`, `ContextHeaderModeRail` and the
+  `modeRail?` renderer parameter, `minorSeparator`'s never-passed `semanticColor`,
+  `identityCluster`'s always-false `trailingBare`, the unread `contextTokens` /
+  `contextWindow` / `lsp` / `mode` fields of `HeaderDeckState` and the `vimMode`
+  subscription that fed only `mode` (with `parseVimMode`, `VIM_MODE_CHANNEL`,
+  `VimMode`), `DECK_TITLE_TARGET_MAX`, the Work-tile trio (`OPEN_SPEC_ICON`,
+  `deckWorkSegments`, `formatDeckWorkLabel`, `DeckWorkSegment`), and in the
+  status provider the activity machinery the wire never carries
+  (`TITLE_ACTIVITY_CLASSES`, `TITLE_TARGET_MAX`, `TitleActivityState`,
+  `parseTitleActivity`, `shortenTitleTarget`) — `activity` is `null` on the wire
+  and the builder no longer takes it.
+- Un-exported with no external reader: `formatDeckPercent`, `formatDeckCpu`,
+  `formatDeckBytes`, `collectDeckNotices`, `machineCornerSegments`.
+- Deck reader only: `approvalRequired` stays a `galactica-status:header` wire flag;
+  the deck no longer narrates it (the blocked signal still does).
+- Kept by ruling (pre-flight): `parseTitleWork` (contract parity), the publisher
+  fields parsed-but-unread (~45 assertions for no visible gain),
+  `lspCapability`/`stopLspStatus` (feed `publishCapabilityHealth`), the
+  `contextWindow` local (feeds the context percent), `src/title.ts` and
+  `src/deck-surface.ts` (adjacent, no live importer — out of this Step's scope).
+- Tests: stardeck 164/164 (approval-notice test restated; Vim-mode assertions,
+  the Work-tile render-law test, and the deleted fixture fields retired); status
+  111/111 (two activity tests retired, three restated to `activity: null`);
+  prettier and tsc clean on both packages; lease and calm smokes green.
+- docs/architecture.md: `pi-vim:mode-change` noted as emitted but no longer
+  consumed by the deck.

@@ -4,8 +4,6 @@ import test from 'node:test';
 import {
   type DeckTitleState,
   type DeckTitleWorkState,
-  deckWorkSegments,
-  formatDeckWorkLabel,
   parseDeckTitleState,
 } from '../src/title-state.ts';
 
@@ -182,94 +180,5 @@ test('enforces the schema bounds: targets and label lengths', () => {
     })?.work?.nextStep,
     long(180),
     'next-step at the bound parses',
-  );
-});
-
-test('the room aim prints verbatim — the render law, one row per case', () => {
-  const full: DeckTitleWorkState = {
-    change: 'truthful-rendered-state',
-    artifactName: '4-execute',
-    artifactIdx: '4/4',
-    task: '4/12',
-    nextStep: 'eospec approve',
-  };
-  const texts = (work: DeckTitleWorkState, compact = false) =>
-    deckWorkSegments(work, compact).map((segment) => segment.text);
-  const colors = (work: DeckTitleWorkState) =>
-    deckWorkSegments(work).map(
-      (segment) => `${segment.color}:${segment.text}${segment.bold ? '!' : ''}`,
-    );
-  // Full row: read as-is, printed as-is — no prefixes, no relabeling.
-  assert.deepEqual(texts(full), [
-    '󰈙 4-execute 4/4',
-    ' › ',
-    '4/12',
-    ' ⟩ ',
-    'eospec approve',
-  ]);
-  assert.deepEqual(colors(full), [
-    'accent:󰈙 4-execute 4/4',
-    'accent: › ',
-    'accent:4/12',
-    'accent: ⟩ ',
-    'success:eospec approve',
-  ]);
-  // Missing artifact_name drops the group; the icon leads the task and
-  // the dangling separator dies with the artifact group.
-  assert.deepEqual(texts({ ...full, artifactName: undefined }), [
-    '󰈙 4/12',
-    ' ⟩ ',
-    'eospec approve',
-  ]);
-  // Missing artifact_idx: the name prints alone — counts never 0/N.
-  assert.deepEqual(texts({ ...full, artifactIdx: undefined }), [
-    '󰈙 4-execute',
-    ' › ',
-    '4/12',
-    ' ⟩ ',
-    'eospec approve',
-  ]);
-  // Missing task: the minor separator dies with the segment.
-  assert.deepEqual(texts({ ...full, task: undefined }), [
-    '󰈙 4-execute 4/4',
-    ' ⟩ ',
-    'eospec approve',
-  ]);
-  // Missing next-step: the trailing major separator dies.
-  assert.deepEqual(texts({ ...full, nextStep: undefined }), [
-    '󰈙 4-execute 4/4',
-    ' › ',
-    '4/12',
-  ]);
-  // Only change: today's bare aim, verbatim.
-  assert.deepEqual(texts({ change: 'truthful-rendered-state' }), []);
-  // Compact yields the green commentary first — identity and progress stay.
-  assert.deepEqual(texts(full, true), ['󰈙 4-execute 4/4', ' › ', '4/12']);
-  // The plain-text label joins the aimed segments.
-  assert.equal(
-    formatDeckWorkLabel(full),
-    ['󰈙 4-execute 4/4 › 4/12 ⟩', full.nextStep].join(' '),
-  );
-  // Overlong next-step text rejects the whole work object on parse.
-  assert.equal(
-    parseDeckTitleState({
-      v: 2,
-      subject: null,
-      work: { change: 'deck', nextStep: 'x'.repeat(181) },
-      activity: null,
-      waiver: null,
-    }),
-    null,
-  );
-  // The aimed fields survive the wire contract.
-  assert.deepEqual(
-    parseDeckTitleState({
-      v: 2,
-      subject: null,
-      work: full,
-      activity: null,
-      waiver: null,
-    })?.work,
-    full,
   );
 });

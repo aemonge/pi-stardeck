@@ -21,10 +21,7 @@ import {
   parsePiStatusSnapshot,
   PI_NATIVE_STATUS_CHANNEL,
   PI_STATUS_SNAPSHOT_CHANNEL,
-  parseVimMode,
-  VIM_MODE_CHANNEL,
   type PiStatusSnapshot,
-  type VimMode,
 } from './src/gauge.ts';
 import {
   LSP_STATUS_EVENT,
@@ -77,17 +74,8 @@ const EMPTY_GIT: GitStatusSummary = {
   conflicts: 0,
 };
 
-export interface ContextHeaderModeRail {
-  plain: string;
-  styled: string;
-}
-
 export interface ContextHeaderDeckSurface {
-  setRenderer(
-    renderer:
-      | ((width: number, theme: Theme, modeRail?: ContextHeaderModeRail) => string[])
-      | null,
-  ): void;
+  setRenderer(renderer: ((width: number, theme: Theme) => string[]) | null): void;
   requestRender(): void;
 }
 
@@ -175,7 +163,6 @@ export default function galacticaContextHeader(
   let footerTelemetry: FooterTelemetrySnapshot | undefined;
   let piStatus: PiStatusSnapshot | undefined;
   let nativeStatusBridgeAvailable = true;
-  let vimMode: VimMode = 'insert';
   // Fleet rows (fleet-rows): async rows come from pi-subagents' status
   // snapshot; foreground children from the `subagent` tool's live progress.
   let fleetAsyncRows: FleetRow[] = [];
@@ -471,12 +458,6 @@ export default function galacticaContextHeader(
     piStatus = next;
     requestRender?.();
   });
-  const stopVimMode = pi.events.on(VIM_MODE_CHANNEL, (raw) => {
-    const next = parseVimMode(raw);
-    if (!next) return;
-    vimMode = next;
-    requestRender?.();
-  });
   const stopHeader = pi.events.on(GALACTICA_HEADER_CHANNEL, (raw) => {
     header = parseHeaderSnapshot(raw);
     requestRender?.();
@@ -542,7 +523,6 @@ export default function galacticaContextHeader(
     footerTelemetry = undefined;
     piStatus = undefined;
     nativeStatusBridgeAvailable = true;
-    vimMode = 'insert';
     resourceRefreshInFlight = false;
     previousResourceSample = undefined;
     cpuSmoothing = undefined;
@@ -596,15 +576,11 @@ export default function galacticaContextHeader(
               ),
             }
           : {}),
-        ...(typeof usage?.tokens === 'number' ? { contextTokens: usage.tokens } : {}),
-        ...(typeof contextWindow === 'number' ? { contextWindow } : {}),
         compactionCount: countCompactions(ctx.sessionManager.getBranch()),
         ...(latestResourceTelemetry ? { resources: latestResourceTelemetry } : {}),
         ...(footerTelemetry ? { footerTelemetry } : {}),
         ...(piStatus ? { piStatus } : {}),
-        lsp: lspCapability,
         mcp: mcpCapability,
-        mode: vimMode,
         ...(liveFleet.length > 0 ? { fleet: liveFleet } : {}),
       };
     };
@@ -730,6 +706,5 @@ export default function galacticaContextHeader(
     stopMcpStatus();
     stopPiStatus();
     stopFooterTelemetry();
-    stopVimMode();
   });
 }

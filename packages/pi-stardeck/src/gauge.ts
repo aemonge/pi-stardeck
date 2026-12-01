@@ -24,7 +24,6 @@ export const PROMPT_STATUS_CHANNEL = 'galactica-status:prompt-row';
 export const FOOTER_TELEMETRY_CHANNEL = 'pi-stardeck:footer-telemetry/v1';
 export const PI_NATIVE_STATUS_CHANNEL = 'pi-stardeck:native-status/v1';
 export const PI_STATUS_SNAPSHOT_CHANNEL = 'pi-stardeck:pi-status/v1';
-export const VIM_MODE_CHANNEL = 'pi-vim:mode-change';
 
 const HEADER_COLORS = [
   'text',
@@ -153,8 +152,6 @@ export type PiStatusSnapshot = {
   nativeStatusCount: number;
   nativeStatuses?: ReadonlyArray<{ key: string; text: string }>;
 };
-
-export type VimMode = 'insert' | 'normal' | 'visual' | 'visual-line' | 'ex';
 
 export type PromptStatusSnapshot = {
   protocol: 1;
@@ -855,14 +852,6 @@ export function parsePiStatusSnapshot(raw: unknown): PiStatusSnapshot | null {
     nativeStatusCount: Number(message.nativeStatusCount),
     ...(nativeStatuses.length > 0 ? { nativeStatuses } : {}),
   };
-}
-
-export function parseVimMode(raw: unknown): VimMode | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const mode = (raw as Record<string, unknown>).mode;
-  return ['insert', 'normal', 'visual', 'visual-line', 'ex'].includes(String(mode))
-    ? (mode as VimMode)
-    : null;
 }
 
 function parseHeaderSelection(value: unknown): HeaderSelection | null {

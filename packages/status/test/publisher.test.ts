@@ -694,12 +694,6 @@ test('header events carry the title state only when provided', () => {
       task: '1/4',
       mtimeMs: 0,
     },
-    activity: {
-      class: 'editing',
-      target: 'packages/header/src/deck.ts',
-      span: 't87',
-      parent: null,
-    },
   });
   const withWork = publisherModule.buildHeaderStatusEvent([], { title: aimed });
   // The work slot prints the room aim's fields verbatim — counts arrive
@@ -710,12 +704,8 @@ test('header events carry the title state only when provided', () => {
     artifactIdx: '0/1',
     task: '1/4',
   });
-  assert.deepEqual(withWork.title?.activity, {
-    class: 'editing',
-    target: 'packages/header/src/deck.ts',
-    span: 't87',
-    parent: null,
-  });
+  // The activity lane retired: the wire carries `null`, never an observation.
+  assert.equal(withWork.title?.activity, null);
   assert.equal(publisherModule.buildHeaderStatusEvent([]).title, undefined);
 });
 

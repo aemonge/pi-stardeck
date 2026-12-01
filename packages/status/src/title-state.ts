@@ -5,28 +5,12 @@ import type { RoomAim } from './room-aim.ts';
  * Title-state contract v2 (`deck-title-state`).
  *
  * One authoritative object for the deck's upper half: `subject` is authored
- * once, `work` is the room aim's verbatim fields, `activity` is observed
- * from tool executions, and `waiver` suppresses one exact notice text.
+ * once, `work` is the room aim's verbatim fields, `activity` is always null
+ * since the activity lane retired, and `waiver` suppresses one exact notice text.
  * Rendering code may never write any slot; it only parses defensively.
  */
 
 export const TITLE_STATE_VERSION = 2 as const;
-
-export const TITLE_ACTIVITY_CLASSES = [
-  'editing',
-  'reading',
-  'grepping',
-  'bash',
-  'subagent',
-] as const;
-
-export type TitleActivityClass = (typeof TITLE_ACTIVITY_CLASSES)[number];
-
-/** Short target label bound from the accepted schema (Human amendment
- * 2026-10-24: 48 → 120 — the deck's activity lane now owns the full
- * width beside the turn cluster, so the protocol bound yields to the
- * render-time crop instead of pre-cutting subagent/bash labels). */
-export const TITLE_TARGET_MAX = 120;
 
 const SUBJECT_MAX = 180;
 const IDENTIFIER_MAX = 120;
@@ -45,20 +29,14 @@ export type TitleWorkState = {
   nextStep?: string;
 };
 
-export type TitleActivityState = {
-  class: TitleActivityClass;
-  target: string;
-  span: string;
-  parent: string | null;
-};
-
 export type TitleWaiverState = { id: string; notice: string };
 
 export type TitleState = {
   v: typeof TITLE_STATE_VERSION;
   subject: string | null;
   work: TitleWorkState | null;
-  activity: TitleActivityState | null;
+  /** Always null on the wire since the activity lane retired; kept for v2 parity. */
+  activity: null;
   waiver: TitleWaiverState | null;
 };
 
@@ -77,26 +55,6 @@ function boundedText(
   if (points.length === 0) return null;
   if (points.length > maximum) return null;
   return points.join('');
-}
-
-function parseTitleActivity(value: unknown): TitleActivityState | null | undefined {
-  if (value === null) return null;
-  if (!isRecord(value)) return undefined;
-  const activityClass = TITLE_ACTIVITY_CLASSES.includes(
-    value.class as TitleActivityClass,
-  )
-    ? (value.class as TitleActivityClass)
-    : undefined;
-  const target = boundedText(value.target, TITLE_TARGET_MAX);
-  const span = boundedText(value.span, SPAN_ID_MAX);
-  let parent: string | null | undefined;
-  if (value.parent === null) parent = null;
-  else if (typeof value.parent === 'string') {
-    const normalized = boundedText(value.parent, SPAN_ID_MAX);
-    parent = normalized === null ? undefined : normalized;
-  } else parent = undefined;
-  if (!activityClass || !target || !span || parent === undefined) return undefined;
-  return { class: activityClass, target, span, parent };
 }
 
 function parseTitleWork(value: unknown): TitleWorkState | null | undefined {
@@ -147,15 +105,14 @@ export function parseTitleState(value: unknown): TitleState | null {
     if (subject === null) return null;
     const work = parseTitleWork(value.work);
     if (work === undefined) return null;
-    const activity = parseTitleActivity(value.activity);
-    if (activity === undefined) return null;
+    if (value.activity !== null) return null;
     const waiver = parseTitleWaiver(value.waiver);
     if (waiver === undefined) return null;
     return {
       v: TITLE_STATE_VERSION,
       subject: subject ?? null,
       work,
-      activity,
+      activity: null,
       waiver,
     };
   } catch {
@@ -164,12 +121,6 @@ export function parseTitleState(value: unknown): TitleState | null {
 }
 
 /** Collapse whitespace and shorten a live target label to the schema bound. */
-export function shortenTitleTarget(value: string): string {
-  const points = Array.from(value.replace(/\s+/gu, ' ').trim());
-  if (points.length <= TITLE_TARGET_MAX) return points.join('');
-  return `${points.slice(0, Math.max(1, TITLE_TARGET_MAX - 1)).join('')}…`;
-}
-
 /**
  * The aimed work slot — the room aim's five fields, verbatim (render
  * law). `change` is the keystone; every other field drops when missing,
@@ -187,20 +138,18 @@ export function aimTitleWork(aim: RoomAim): TitleWorkState {
 
 /**
  * Build the title state from publisher-owned facts: the authored session
- * subject entry, the room aim's verbatim work fields, and the newest
- * observed activity event.
+ * subject entry and the room aim's verbatim work fields.
  */
 export function buildTitleState(options: {
   subject: SessionSubject;
   /** The room aim — when present it owns the work slot outright. */
   aim?: RoomAim | null;
-  activity?: TitleActivityState | null;
 }): TitleState {
   return {
     v: TITLE_STATE_VERSION,
     subject: options.subject.state === 'set' ? options.subject.title : null,
     work: options.aim ? aimTitleWork(options.aim) : null,
-    activity: options.activity ?? null,
+    activity: null,
     waiver: null,
   };
 }

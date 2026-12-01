@@ -39,7 +39,8 @@ The composed modules currently coordinate through:
 - `galactica-status:header` — bounded lifecycle, selection, suggestion, and active-run
   snapshots;
 - `galactica-status:prompt-row` — prompt-rail telemetry;
-- `pi-vim:mode-change` — bounded editor mode events;
+- `pi-vim:mode-change` — bounded editor mode events, emitted by the Vim editor; the
+  deck stopped consuming them when the activity row retired;
 - `pi-mcp-adapter/status/v1` — optional MCP availability.
 - `subagents:rpc:v1:*` (pi-subagents, external) — optional fleet feed: `ping`
   handshake, coalesced `status` reads, and the event names it advertises; no

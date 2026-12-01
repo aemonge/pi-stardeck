@@ -63,8 +63,6 @@ function fixture(): HeaderDeckState {
     model: 'GPT-5.6 Sol',
     thinking: 'high',
     contextPercent: 38,
-    contextTokens: 32 * 1024,
-    contextWindow: 128 * 1024,
     compactionCount: 2,
     resources: {
       cpuPercent: 48.2,
@@ -73,9 +71,7 @@ function fixture(): HeaderDeckState {
       memoryWarning: false,
     },
     footerTelemetry: { totalCost: 5.16, quotaPercent: 63 },
-    lsp: { healthy: 2, total: 2 },
     mcp: { healthy: 3, total: 3 },
-    mode: 'normal',
   };
 }
 
@@ -710,10 +706,7 @@ test('renders unavailable optional telemetry honestly', () => {
   state.header = null;
   state.footerTelemetry = undefined;
   state.contextPercent = undefined;
-  state.contextTokens = undefined;
-  state.contextWindow = undefined;
   state.resources = undefined;
-  state.lsp = null;
   state.mcp = null;
   state.branch = '';
   state.gitAvailable = false;
@@ -1395,10 +1388,7 @@ test('a bare deck closes with the machine tail alone — no sentinel narration',
     resources: undefined,
     footerTelemetry: undefined,
     contextPercent: undefined,
-    contextTokens: undefined,
-    contextWindow: undefined,
     mcp: null,
-    lsp: null,
   };
   const bareLines = renderHeaderDeck(bare, 120, plainTheme as never).map(plain);
   const bareEngine = bareLines.find((line) => line.includes('GPT-5.6 Sol')) ?? '';
@@ -1441,7 +1431,7 @@ test('aggregates mixed notices ordered companion, diagnostics', () => {
   ]);
 });
 
-test('restores blocked and approval signals as companion-group notices', () => {
+test('restores the blocked signal as a companion notice; approval is a wire flag the deck no longer narrates', () => {
   const state = titleFixture({ title: IDLE_TITLE });
   state.header = {
     ...(state.header as NonNullable<typeof state.header>),
@@ -1451,9 +1441,8 @@ test('restores blocked and approval signals as companion-group notices', () => {
 
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
   assert.equal(lines.join('\n').includes('🔔'), false, 'no notice row on the deck');
-  // Top of the companion group: blocked before approval, publisher wording.
   assert.deepEqual(renderWarningLine(state, 120, plainTheme as never).map(plain), [
-    '🔔 ⛔ blocked · approval required',
+    '🔔 ⛔ blocked',
   ]);
 
   const colors: string[] = [];
@@ -1465,19 +1454,17 @@ test('restores blocked and approval signals as companion-group notices', () => {
     bold: (text: string) => text,
   };
   renderWarningLine(state, 120, theme as never);
-  assert.ok(colors.includes('error:🔔 ⛔ blocked · approval required'));
+  assert.ok(colors.includes('error:🔔 ⛔ blocked'));
 
   state.header = {
     ...(state.header as NonNullable<typeof state.header>),
     blocked: false,
   };
-  colors.length = 0;
-  renderWarningLine(state, 120, theme as never);
-  const approvalOnly = renderWarningLine(state, 120, plainTheme as never)
-    .map(plain)
-    .at(-1);
-  assert.ok(approvalOnly?.trimEnd().endsWith('🔔 approval required'));
-  assert.ok(colors.includes('warning:🔔 approval required'));
+  assert.deepEqual(
+    renderWarningLine(state, 120, plainTheme as never),
+    [],
+    'approval alone narrates nothing',
+  );
 });
 
 test('the warning line rides every width below the prompt', () => {
@@ -1643,8 +1630,6 @@ test('the engine cluster rides line 1 right and the machine tail line 2 right �
     model: 'GPT-5.6 Sol',
     thinking: 'high',
     contextPercent: 38,
-    contextWindow: 128 * 1024,
-    contextTokens: 32 * 1024,
     compactionCount: 2,
     resources: {
       cpuPercent: 48.2,

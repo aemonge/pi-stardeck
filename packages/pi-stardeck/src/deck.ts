@@ -1,22 +1,16 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 
-import type { LspCapability, McpCapability } from './capabilities.ts';
+import type { McpCapability } from './capabilities.ts';
 import type {
   FooterTelemetrySnapshot,
   GitStatusSummary,
   HeaderSnapshot,
   PiStatusSnapshot,
-  VimMode,
 } from './gauge.ts';
 import type { ResourceTelemetry } from './process-resources.ts';
 import { formatDeckCountdown } from './gauge.ts';
 import { renderFleetRows, type FleetRow } from './fleet.ts';
-
-export interface HeaderDeckModeRail {
-  plain: string;
-  styled: string;
-}
 
 export interface HeaderDeckState {
   header: HeaderSnapshot | null;
@@ -28,15 +22,11 @@ export interface HeaderDeckState {
   model: string;
   thinking?: string;
   contextPercent?: number;
-  contextTokens?: number;
-  contextWindow?: number;
   compactionCount: number;
   resources?: ResourceTelemetry;
   footerTelemetry?: FooterTelemetrySnapshot;
   piStatus?: PiStatusSnapshot;
-  lsp: LspCapability | null;
   mcp: McpCapability | null;
-  mode: VimMode;
   /** Live pi-subagents rows (fleet-rows); absent or empty adds no pixels. */
   fleet?: FleetRow[];
 }
@@ -89,17 +79,17 @@ function fitWithoutDanglingSeparator(line: string, width: number): string {
   }
 }
 
-export function formatDeckPercent(value: number): string {
+function formatDeckPercent(value: number): string {
   const normalized = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return `${Math.round(normalized)}%`;
 }
 
-export function formatDeckCpu(value: number): string {
+function formatDeckCpu(value: number): string {
   const normalized = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   return `${normalized.toFixed(1)}%`;
 }
 
-export function formatDeckBytes(value: number): string {
+function formatDeckBytes(value: number): string {
   const units = ['', 'K', 'M', 'G', 'T'];
   let normalized = Number.isFinite(value) ? Math.max(0, value) : 0;
   let unit = 0;
@@ -204,8 +194,8 @@ function semanticSeparator(theme: Theme): string {
   return color(theme, 'thinkingHigh', '⟩', true);
 }
 
-function minorSeparator(theme: Theme, semanticColor = 'accent'): string {
-  return color(theme, semanticColor, '›');
+function minorSeparator(theme: Theme): string {
+  return color(theme, 'accent', '›');
 }
 function loud(theme: Theme, name: string, text: string): string {
   return `\u001b[7m${color(theme, name, text, true)}\u001b[27m`;
@@ -321,10 +311,7 @@ function renderChip(
   return color(theme, name, icons, true);
 }
 
-function identityCluster(
-  state: HeaderDeckState,
-  theme: Theme,
-): { text: string; trailingBare: boolean } {
+function identityCluster(state: HeaderDeckState, theme: Theme): string {
   // Line-1 corner identity: devbox lead chip, then the companion chips.
   // Returns the assembled text plus whether the last chip is bare — bare
   // chips keep the wide gap to their right (0.7.1 amendment: the major
@@ -359,12 +346,10 @@ function identityCluster(
     );
   }
   // Uniform single-cell icons: plain single-space join, single gap
-  // before the major separator (trailingBare false).
-  return { text: parts.join(' '), trailingBare: false };
+  return parts.join(' ');
 }
 
 const BLOCKED_NOTICE = '\u26d4 blocked';
-const APPROVAL_NOTICE = 'approval required';
 
 function companionWarningTexts(state: HeaderDeckState): string[] {
   // Same sources as the capability-health chips: the known companions'
@@ -393,11 +378,10 @@ function companionWarningTexts(state: HeaderDeckState): string[] {
  * group (blocked, approval, warning texts), then the diagnostics count —
  * `·`-joined, empty when clean.
  */
-export function collectDeckNotices(state: HeaderDeckState): string[] {
+function collectDeckNotices(state: HeaderDeckState): string[] {
   const header = state.header;
   const notices: string[] = [];
   if (header?.blocked) notices.push(BLOCKED_NOTICE);
-  if (header?.approvalRequired) notices.push(APPROVAL_NOTICE);
   notices.push(...companionWarningTexts(state));
   const diagnostics = header?.diagnostics?.count;
   if (diagnostics !== undefined && diagnostics > 0) {
@@ -439,7 +423,7 @@ export function renderWarningLine(
   return [fitWithoutDanglingSeparator(warning, boundedWidth)];
 }
 
-export function machineCornerSegments(
+function machineCornerSegments(
   state: HeaderDeckState,
   theme: Theme,
   nowMs = Date.now(),
@@ -643,8 +627,8 @@ export function renderHeaderDeck(
   // `chips ⟩ subject` — and the path/git row moves below the subject seam.
   const identity = identityCluster(state, theme);
   const lead = {
-    text: `${identity.text} ${semanticSeparator(theme)} `,
-    width: visibleWidth(identity.text) + 3,
+    text: `${identity} ${semanticSeparator(theme)} `,
+    width: visibleWidth(identity) + 3,
   };
   // The cluster yields right-to-left (quota, summaries, context — model ›
   // thinking last) to keep the subject on one line; the subject wraps only

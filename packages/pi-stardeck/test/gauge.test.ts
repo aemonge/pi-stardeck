@@ -321,7 +321,7 @@ test('leaves Pi working row as-is; the deck wires no clock lifecycle at all', ()
   );
 });
 
-test('accepts only bounded Footer telemetry, Pi status, and Vim mode events', () => {
+test('accepts only bounded Footer telemetry and Pi status events', () => {
   assert.deepEqual(
     gaugeModule.parseFooterTelemetry({
       protocol: 1,
@@ -397,8 +397,6 @@ test('accepts only bounded Footer telemetry, Pi status, and Vim mode events', ()
     }),
     null,
   );
-  assert.equal(gaugeModule.parseVimMode({ mode: 'normal' }), 'normal');
-  assert.equal(gaugeModule.parseVimMode({ mode: 'private-mode' }), null);
 });
 
 test('parses bounded work counters without accepting impossible progress', () => {
