@@ -1,5 +1,5 @@
 # Run from the pi-stardeck repository root.
-# Requires Pi, npm, and VHS; the recording installs the published package
+# Requires Pi, npm, and VHS, and demo/setup-demo.sh beside this file; the recording installs the published package
 # into an isolated throwaway HOME, so it never touches real settings,
 # sessions, providers, or the private editor bridge.
 
@@ -16,12 +16,13 @@ Set Framerate 30
 Set PlaybackSpeed 1
 
 # Simulate a fresh machine: everything installs into a fixed throwaway HOME
-# under /tmp with a user-local npm prefix. The path is wiped at the start of
-# every run, so failed renders never accumulate. The real npm download cache
-# stays attached so the recording does not stall on a cold cache. Keep setup
-# out of the recording.
+# under /tmp with a user-local npm prefix (demo/setup-demo.sh, sourced so
+# its exports stay in the recording shell). The path is wiped at the start
+# of every run, so failed renders never accumulate. The real npm download
+# cache stays attached so the recording does not stall on a cold cache.
+# Keep setup out of the recording.
 Hide
-Type "export DEMO_HOME=/tmp/pi-stardeck-demo && rm -rf $DEMO_HOME && mkdir -p $DEMO_HOME/demo-room/openspec/changes/hello-script && printf '# one active change per room — eospec writes, verbs refresh\nchange: hello-script\nartifact-name: 1-brainstorm.md\nartifact-idx: 1/4\ntask: \"\"\nnext-step: draft 1-brainstorm.md\n' > $DEMO_HOME/demo-room/openspec/.focus && export NPM_CACHE_KEEP=$HOME/.npm && export HOME=$DEMO_HOME && export NPM_CONFIG_PREFIX=$HOME/.npm-global && export npm_config_cache=$NPM_CACHE_KEEP && export PATH=$NPM_CONFIG_PREFIX/bin:$PATH && clear"
+Type "source demo/setup-demo.sh"
 Enter
 Wait
 Show
