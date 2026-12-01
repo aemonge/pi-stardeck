@@ -122,3 +122,45 @@ Re-graded by what a live session gets. Critical: none.
   so — the deck ignores `details.background`); CJK ambiguous-width glyphs
   (pre-existing, shared with `deck.ts`); pi-tui 0.84.4 vs 0.84.2 (no width
   or truncation change listed in the changelog).
+
+## Validation fix pass (Human live test, 2026-12-01)
+
+The Human ran three background lanes plus one foreground child and watched
+the deck open and close. Evidence: the one visible row had no `async` tag
+(foreground path), the three lanes never had a row, and the async path
+showed nothing while pi-subagents reported `4/4 running`.
+
+- Final: fixed 1 — workflow launches emit no `progress[]` (`results: []`);
+  lanes now render from `asyncSnapshot.runs[].children[]`, agent taken from
+  the `(agent)` suffix so goal text never reaches the deck — `workflow lanes
+  become rows from the snapshot children` RED→GREEN (first GREEN bounded the
+  name before extracting the agent; extract-then-bound), suite 160/160.
+- Final: fixed 2 — rows are sticky: only a snapshot (even empty) or a failed
+  reply replaces them; a timed-out read keeps the last rows and arms a 30 s
+  lease; a failed or stale read surfaces as a `galactica-context-header`
+  condition through `/pi-status` and the line-1 rider — smoke: rows survive
+  a hung read with zero re-renders; a failed reply clears them.
+- Final: fixed 3 — foreground rows replace only on a non-empty, changed
+  parse and clear only at `tool_execution_end`; the deck re-renders only
+  when rows change — smoke: empty and identical updates ignored.
+- Final: fixed 4 — `1 tool` singular — RED→GREEN.
+- Ruling: no `/stardeck-fleet` diagnostic command — `gauge.test.ts` and
+  `surface.test.ts` lockstep the Human's law that the extra-info toggle is
+  the only deck command; the status store is the house channel. Cost if
+  wrong: one fewer shortcut.
+- Ruling: `›` stays dim inside fleet rows (the look the Human approved in
+  the preview) although the deck's `minorSeparator` paints it accent
+  (reviewer child, graded Important). Cost if wrong: one visual
+  inconsistency to revisit.
+- Final: minor (deferred): `active_long_running` lanes look like ordinary
+  running rows (oracle child); a distinct glyph needs a law of its own.
+- Final: minor (deferred): `renderHeaderDeck` guards `width <= 0` but not
+  `NaN`, and `truncateToWidth(NaN)` never truncates (scout child;
+  pre-existing at `deck.ts:649`).
+- Final: minor (deferred): a label cut at 40 code points can sever a ZWJ
+  emoji sequence (scout child).
+- Final: minor (deferred): pin the paused/attention law with a fixture
+  copied from the bundle (oracle child).
+- Human-owned: `"subagents": { "asyncWidget": false, "fleetView": false,
+  "inlineToolDisplay": "summary" }` in Pi settings silences pi-subagents' own
+  widget and FleetView beside the deck; this package never writes it.

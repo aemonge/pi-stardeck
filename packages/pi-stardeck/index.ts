@@ -71,6 +71,9 @@ const SUBAGENTS_RPC_REQUEST = 'subagents:rpc:v1:request';
 const SUBAGENTS_RPC_REPLY_PREFIX = 'subagents:rpc:v1:reply:';
 const FLEET_STATUS_COALESCE_MS = 250;
 const FLEET_RPC_TIMEOUT_MS = 1_000;
+// Rows survive a missed reply; they do not survive this many ms without
+// an authoritative snapshot (pi-subagents gone, or never answering).
+const FLEET_STALE_MS = 30_000;
 const EMPTY_GIT: GitStatusSummary = {
   staged: 0,
   modified: 0,
@@ -190,6 +193,13 @@ export default function galacticaContextHeader(
   let fleetStatusQueued = false;
   let fleetEventsSubscribed = false;
   let fleetRequestId = 0;
+  let fleetLeaseTimer: ReturnType<typeof setTimeout> | undefined;
+  // What the status store reports when the fleet feed degrades.
+  let fleetStatus = 'none';
+  let fleetNote = '';
+
+  const sameRows = (left: readonly FleetRow[], right: readonly FleetRow[]): boolean =>
+    JSON.stringify(left) === JSON.stringify(right);
 
   const fleetRows = (): FleetRow[] => [
     ...fleetAsyncRows,
@@ -233,25 +243,63 @@ export default function galacticaContextHeader(
     }
     fleetStatusInFlight = true;
     const generation = sessionGeneration;
-    // A reply without asyncSnapshot, a failed reply, or a timeout all
-    // clear the rows: stale never survives a gap.
-    const timeout = setTimeout(() => settle([]), FLEET_RPC_TIMEOUT_MS);
+    // Rows are sticky: only an authoritative answer replaces them — a
+    // snapshot (even an empty one) or a failed reply. A timeout keeps the
+    // last rows and arms a lease instead, so one slow read under load never
+    // collapses the section, and a dead pi-subagents cannot leave it open.
+    const timeout = setTimeout(
+      () => settle([], 'timeout', 'no reply'),
+      FLEET_RPC_TIMEOUT_MS,
+    );
     const closeTimeout = () => clearTimeout(timeout);
     fleetStops.push(closeTimeout);
-    const settle = (rows: FleetRow[]): void => {
+    const finish = (): void => {
       const index = fleetStops.indexOf(closeTimeout);
       if (index >= 0) fleetStops.splice(index, 1);
-      if (generation !== sessionGeneration) return;
-      fleetAsyncRows = rows;
-      requestRender?.();
       fleetStatusInFlight = false;
       if (fleetStatusQueued) {
         fleetStatusQueued = false;
         scheduleFleetStatus();
       }
     };
+    const settle = (rows: FleetRow[], status: string, note: string): void => {
+      if (generation !== sessionGeneration) {
+        finish();
+        return;
+      }
+      fleetStatus = status;
+      fleetNote = note;
+      publishCapabilityHealth();
+      if (status === 'timeout') {
+        if (!fleetLeaseTimer) {
+          fleetLeaseTimer = setTimeout(() => {
+            fleetLeaseTimer = undefined;
+            settle([], 'stale', 'lease expired');
+          }, FLEET_STALE_MS);
+        }
+        finish();
+        return;
+      }
+      if (fleetLeaseTimer) clearTimeout(fleetLeaseTimer);
+      fleetLeaseTimer = undefined;
+      if (!sameRows(fleetAsyncRows, rows)) {
+        fleetAsyncRows = rows;
+        requestRender?.();
+      }
+      finish();
+    };
     fleetRpc('status', (raw) => {
-      settle(fleetRowsFromStatusReply(raw));
+      const failed =
+        typeof raw === 'object' &&
+        raw !== null &&
+        (raw as { success?: unknown }).success === false
+          ? ((raw as { error?: { code?: string } }).error?.code ?? 'failed')
+          : undefined;
+      if (failed) settle([], 'failed', failed);
+      else {
+        const rows = fleetRowsFromStatusReply(raw);
+        settle(rows, 'ok', rows.length > 0 ? `${rows.length} live` : 'idle');
+      }
     });
   };
 
@@ -284,11 +332,15 @@ export default function galacticaContextHeader(
     for (const stop of fleetStops.splice(0)) stop();
     if (fleetStatusTimer) clearTimeout(fleetStatusTimer);
     fleetStatusTimer = undefined;
+    if (fleetLeaseTimer) clearTimeout(fleetLeaseTimer);
+    fleetLeaseTimer = undefined;
     fleetStatusInFlight = false;
     fleetStatusQueued = false;
     fleetEventsSubscribed = false;
     fleetAsyncRows = [];
     fleetForeground.clear();
+    fleetStatus = 'none';
+    fleetNote = '';
   };
 
   // Durable default for the extra-info band: `stardeckExtraInfo` boolean
@@ -375,6 +427,17 @@ export default function galacticaContextHeader(
         id: 'lsp',
         severity: 'warning',
         summary: `${lspCapability.total - lspCapability.healthy} LSP servers need attention`,
+      });
+    }
+    // The fleet feed speaks through the status store, not a command of its
+    // own (simplify-deck-band law: the extra-info toggle is the only deck
+    // command). A failed or stale status read is a warning; a healthy feed
+    // is the rows themselves.
+    if (fleetStatus === 'failed' || fleetStatus === 'stale') {
+      conditions.push({
+        id: 'fleet-feed',
+        severity: 'warning',
+        summary: `pi-subagents status ${fleetStatus} (${fleetNote})`,
       });
     }
     pi.events.emit(PI_STATUS_SOURCE_CHANNEL, {
@@ -618,7 +681,14 @@ export default function galacticaContextHeader(
         ? (partial.details as { progress?: unknown }).progress
         : undefined;
     const rows = parseFleetProgress(progress);
-    if (rows.length === 0 && !fleetForeground.has(event.toolCallId)) return;
+    // Updates can be sparse (one lane at a time) or empty between beats:
+    // only a non-empty parse replaces the rows, and only `_end` clears them.
+    if (
+      rows.length === 0 ||
+      sameRows(fleetForeground.get(event.toolCallId) ?? [], rows)
+    ) {
+      return;
+    }
     fleetForeground.set(event.toolCallId, rows);
     requestRender?.();
   });

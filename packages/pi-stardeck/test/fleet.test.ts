@@ -104,6 +104,46 @@ test('a run row carries only agent, flags, class, and counts — never ids, goal
   ]);
 });
 
+test('workflow lanes become rows from the snapshot children — agent only, never the goal text', () => {
+  // A workflow launch carries no `progress[]`; its lanes reach a host only
+  // through `asyncSnapshot.runs[].children[]`, whose `name` embeds the goal.
+  const rows = parseFleetSnapshot(
+    snapshot([
+      {
+        id: 'w',
+        kind: 'workflow',
+        label: 'scout, reviewer, oracle',
+        state: 'running',
+        children: [
+          {
+            name: 'task-1 · Goal: find width-law edge cases SECRET (scout)',
+            state: 'running',
+            tokens: 6_300,
+            activity: 'tool read',
+          },
+          { name: 'task-2 (reviewer)', state: 'complete', tokens: 12_000 },
+          { name: 'task-3 (oracle)', state: 'planned' },
+          { name: 'task-4 (worker)', state: 'paused', activity: 'needs attention' },
+        ],
+      },
+    ]),
+  );
+  assert.deepEqual(rows, [
+    {
+      agent: 'scout',
+      async: true,
+      attention: false,
+      toolClass: 'reading',
+      tokens: 6_300,
+    },
+    { agent: 'oracle', async: true, attention: false },
+    { agent: 'worker', async: true, attention: true },
+  ]);
+  const text = plain(renderFleetRows(rows, 120, plainTheme as never).join('\n'));
+  assert.equal(text.includes('SECRET'), false);
+  assert.equal(text.includes('scout, reviewer, oracle'), false, 'no parent row');
+});
+
 test('a run paused for the Human stays live with the attention flag', () => {
   // pi-subagents marks a workflow `paused` + `needs_attention` when a child
   // detaches through contact_supervisor — the one moment the bracket exists.
@@ -335,6 +375,13 @@ test('a wide row shows the class column and a right-aligned trail', () => {
     line ?? '',
     /^󰚩 scout {2}async {2,}󰈢 grepping {2,}turn 2 › 4 tools › 󰆆 3\.1K$/u,
   );
+  const [single] = renderFleetRows(
+    [row({ toolCount: 1 })],
+    120,
+    plainTheme as never,
+  ).map(plain);
+  assert.ok(single?.endsWith('1 tool'), 'one tool is singular');
+  assert.equal(single?.includes('1 tools'), false);
 });
 
 test('attention rides the agent name in the deck bracket shape', () => {

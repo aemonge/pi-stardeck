@@ -35,10 +35,12 @@ with the bracket; any other `paused` run is finalized (review finding 1).
 ## Files
 
 - `packages/pi-stardeck/src/fleet.ts` *(new)* — `FleetRow`, the tool-name →
-  class map, `parseFleetSnapshot` (`asyncSnapshot.runs[]`), `parseFleetProgress`
-  (foreground `details.progress[]`), `fleetRowsFromStatusReply` (reply without
-  `asyncSnapshot` → `[]`), `renderFleetRows`. Pure; never reads `id`, `goal`,
-  `task`, `recentOutput*`, `currentToolArgs`, `startedAt`.
+  class map, `parseFleetSnapshot` (`asyncSnapshot.runs[]`, and a run's live
+  lanes from `children[]` with only the `(agent)` part of the lane name),
+  `parseFleetProgress` (foreground `details.progress[]`),
+  `fleetRowsFromStatusReply` (reply without `asyncSnapshot` → `[]`),
+  `renderFleetRows`. Pure; never reads `id`, `goal`, `task`, `recentOutput*`,
+  `currentToolArgs`, `startedAt`.
 - `packages/pi-stardeck/src/deck.ts` — `fleet?: FleetRow[]` on
   `HeaderDeckState`; the section between the subject rule and the identity
   row. Absent or empty → output byte-identical to today.
@@ -46,8 +48,12 @@ with the bracket; any other `paused` run is finalized (review finding 1).
   `ready` event both yield the advertised event names; subscribe once; any
   fleet event schedules one coalesced `status` read (250 ms; a read in flight
   queues exactly one more); `tool_execution_update`/`_end` on `subagent` feed
-  the foreground rows; `session_start` resets; `session_shutdown` disposes.
-  No `ping` reply, `success: false`, or missing `asyncSnapshot` → zero rows.
+  the foreground rows, replacing them only on a non-empty, changed parse and
+  clearing them at `_end`; `session_start` resets; `session_shutdown` disposes.
+  Rows are sticky: no `ping` reply, `success: false`, or a snapshot without
+  live runs → zero rows; a status read that times out keeps the last rows and
+  arms a 30 s lease; a failed or stale read is a `galactica-context-header`
+  condition in `/pi-status` (the extra-info toggle stays the only command).
 - `packages/pi-stardeck/test/fleet.test.ts` *(new)*, `test/deck.test.ts`.
 - `baseline/source.sha256` via `--write` after the checks pass.
 

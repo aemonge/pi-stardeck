@@ -121,15 +121,60 @@ function activityCounts(source: Record<string, unknown>, row: FleetRow): void {
   if (toolCount !== undefined) row.toolCount = toolCount;
 }
 
+/** A workflow lane's display name is `key · <goal> (agent)` or `key (agent)`;
+ * the goal is prompt text and never renders, so the agent is all we keep. */
+function childAgent(name: unknown): string {
+  if (typeof name !== 'string') return 'subagent';
+  // Extract before bounding: a long goal can push `(agent)` past the cap.
+  const parenthesized = /\(([^()]+)\)\s*$/u.exec(name);
+  if (parenthesized?.[1]) return label(parenthesized[1]) ?? 'subagent';
+  const key = /^([^·(]+)/u.exec(name);
+  return label(key?.[1]) ?? label(name) ?? 'subagent';
+}
+
+/** A lane row. Its `activity` is a display string (`tool <name>`,
+ * `needs attention`, `N turns`), not the root's activity object. */
+function childRow(child: Record<string, unknown>): FleetRow | undefined {
+  const activity = typeof child.activity === 'string' ? child.activity : '';
+  const attention = activity === 'needs attention';
+  const live =
+    child.state === 'running' ||
+    child.state === 'queued' ||
+    child.state === 'planned' ||
+    (child.state === 'paused' && attention);
+  if (!live) return undefined;
+  const row: FleetRow = {
+    agent: childAgent(child.name),
+    async: true,
+    attention,
+  };
+  const toolClass = activity.startsWith('tool ')
+    ? fleetToolClass(activity.slice(5))
+    : undefined;
+  if (toolClass) row.toolClass = toolClass;
+  const tokens = count(child.tokens);
+  if (tokens !== undefined) row.tokens = tokens;
+  return row;
+}
+
 /** `asyncSnapshot.runs[]` → rows. Live means `queued`/`running`, plus a
  * `paused` run awaiting the Human (a workflow child that detached through
  * `contact_supervisor`); any other paused run is finalized and belongs to
- * the transcript. Workflow children are not rendered in this slice. */
+ * the transcript. A run with children renders its live lanes instead of the
+ * parent row; a lane's `name` embeds the goal, so only the `(agent)` part
+ * ever reaches the deck. */
 export function parseFleetSnapshot(snapshot: unknown): FleetRow[] {
   if (!isRecord(snapshot) || !Array.isArray(snapshot.runs)) return [];
   const rows: FleetRow[] = [];
   for (const run of snapshot.runs) {
     if (!isRecord(run)) continue;
+    if (Array.isArray(run.children) && run.children.length > 0) {
+      for (const child of run.children) {
+        const lane = isRecord(child) ? childRow(child) : undefined;
+        if (lane) rows.push(lane);
+      }
+      continue;
+    }
     const activity = isRecord(run.activity) ? run.activity : {};
     const attention = activity.state === 'needs_attention';
     const live =
@@ -261,7 +306,9 @@ function wideRow(row: FleetRow, overflow: number, width: number, theme: Theme): 
   const plus = overflow > 0 ? color(theme, 'dim', `+${overflow}`) : '';
   const trailParts = [
     row.turnCount !== undefined ? color(theme, 'text', `turn ${row.turnCount}`) : '',
-    row.toolCount !== undefined ? color(theme, 'text', `${row.toolCount} tools`) : '',
+    row.toolCount !== undefined
+      ? color(theme, 'text', `${row.toolCount} tool${row.toolCount === 1 ? '' : 's'}`)
+      : '',
     row.tokens !== undefined
       ? `${color(theme, 'accent', TOKENS_ICON)} ${color(theme, 'text', formatTokens(row.tokens))}`
       : '',
