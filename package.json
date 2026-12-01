@@ -17,6 +17,7 @@
     "docs/development.md",
     "docs/assets/pi-stardeck.gif",
     "demo/pi-stardeck.tape",
+    "demo/setup-demo.sh",
     "licenses",
     "src/*.ts",
     "!src/local-load-probe.ts",

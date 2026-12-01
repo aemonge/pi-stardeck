@@ -394,3 +394,19 @@ re-verified against the code before deletion.
   prettier and tsc clean on both packages; lease and calm smokes green.
 - docs/architecture.md: `pi-vim:mode-change` noted as emitted but no longer
   consumed by the deck.
+
+## Release gate Step (Human: `just publish 0.18.0`, 2026-12-01)
+
+- First full `npm run check` on the host toolchain. Fixed along the way: two
+  eslint leftovers from the lean Step (`DeckTitleWorkState` import,
+  `SPAN_ID_MAX`); `scripts/check-package.mjs` still expected the retired tape
+  waits (`/hello-script/`, `/waiting/`) — now requires `source
+  demo/setup-demo.sh` and `/demo-room/`; `demo/setup-demo.sh` ships in the
+  package (`files` + `REQUIRED_FILES`); the tooling fixture tape updated to
+  match.
+- Result: baseline, packed artifact, README/VHS, extracted load, prettier,
+  biome, eslint, typecheck (root + workspaces), tooling 24/24, status
+  111/111, stardeck 164/164, footer 28/28, vim 37/37, composition PASS
+  (1 extension, 5 commands, 0 tools). `check:openspec` fails only on
+  pending post-delivery artifacts (`simplify-deck-band` pre-existing,
+  `fleet-rows` new) — the Human's gate verb.

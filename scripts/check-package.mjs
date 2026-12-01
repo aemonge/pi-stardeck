@@ -12,6 +12,7 @@ const execFileAsync = promisify(execFile);
 export const REQUIRED_FILES = [
   'README.md',
   'demo/pi-stardeck.tape',
+  'demo/setup-demo.sh',
   'docs/architecture.md',
   'docs/development.md',
   'LICENSE',
@@ -76,7 +77,8 @@ export function validateDemoSources(readme, tape) {
     '--offline',
     '--no-session',
     '--no-context-files',
-    'Wait+Screen@10s /hello-script/',
+    'Type "source demo/setup-demo.sh"',
+    'Wait+Screen@60s /demo-room/',
     'Type ":name Public cockpit demo"',
     'Wait+Screen /Public cockpit demo/',
     'Type ":stardeck-health"',
@@ -86,10 +88,11 @@ export function validateDemoSources(readme, tape) {
   }
   const orderedCommands = [
     'Hide',
+    'Type "source demo/setup-demo.sh"',
     'Type "pi install npm:@aemonge-dev/pi-stardeck"',
     'Wait+Screen@30s /Installed npm:@aemonge-dev\\/pi-stardeck/',
     'Type "cd $DEMO_HOME/demo-room && clear && pi --offline --no-session --no-context-files --tui-mode regular"',
-    'Wait+Screen@60s /waiting/',
+    'Wait+Screen@60s /demo-room/',
     'Type ":name Public cockpit demo"',
     'Wait+Screen /Public cockpit demo/',
     'Type ":stardeck-health"',

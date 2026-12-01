@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  type DeckTitleState,
-  type DeckTitleWorkState,
-  parseDeckTitleState,
-} from '../src/title-state.ts';
+import { type DeckTitleState, parseDeckTitleState } from '../src/title-state.ts';
 
 function titleState(overrides: Partial<DeckTitleState> = {}): DeckTitleState {
   return {
