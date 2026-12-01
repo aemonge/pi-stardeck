@@ -18,8 +18,8 @@ through the event protocols that already isolate them.
 
 Startup order is intentional:
 
-1. Footer telemetry publishes session-cost snapshots for the deck row.
-2. Status registers focus tools and publishes lifecycle/work snapshots.
+1. Footer telemetry publishes session-cost snapshots for the deck's clusters.
+2. Status publishes lifecycle and subject snapshots (and still reads the room aim).
 3. Context Header consumes status and supplies the Header Deck renderer.
 4. Pi Vim installs the focused editor component, renders that deck with its live mode,
    and routes composition through the external-editor adapter.
@@ -48,16 +48,12 @@ The composed modules currently coordinate through:
 These channels are compatibility boundaries. Consolidation may centralize their types
 but must not silently change semantics or permit sensitive payloads. Selection is an
 additive protocol-1 projection of explicit Session Work state; the focused change
-lives in the room aim (`openspec/.focus`) and renders verbatim without selection;
-suggestion is controlled vocabulary rather than generated prose. Active-run telemetry
-contains only bounded child and subagent counts derived from Pi lifecycle events. It
-never carries prompts, names, process identities, arguments, or child output. The deck
-renders these as a fixed operational row above a bounded full-width selection canvas.
-Its presentation keeps live runtime and the bold lifecycle anchor blue, uses regular
-blue for explicit selection, and keeps ordinary activity neutral. Recovery activity and
-its direction return to blue together; other ordinary direction remains green.
-Incomplete progress stays neutral and right-aligned, while yellow/red remain reserved
-for attention and blocked states.
+lives in the room aim (`openspec/.focus`); the provider publishes its fields and the
+deck renders no chip for them. Suggestion is controlled vocabulary rather than generated
+prose. Active-run telemetry contains only bounded child and subagent counts derived from
+Pi lifecycle events — never prompts, names, process identities, arguments, or child
+output — and the deck renders none of it: live children render as fleet rows fed by
+pi-subagents instead. Yellow and red remain reserved for attention and blocked states.
 
 The deck has no toggleable band (round 4, 2026-12-01): the engine cluster closes
 line 1 beside the Human-owned subject (compacting right-to-left, and yielding

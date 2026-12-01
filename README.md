@@ -53,7 +53,8 @@ fleet surface, set in Pi settings:
 The room aim (`openspec/.focus`) is still read by the status provider; the deck
 no longer renders a chip for it. Warnings speak on their own line below the
 prompt.
-  Companion extensions surface as leading telemetry icons:
+
+Companion extensions surface as leading telemetry icons:
 
   | Chip | Extension | Meaning |
   | --- | --- | --- |
@@ -78,7 +79,7 @@ fail soft when absent. Pi core remains the API authority.
   buffer closes.
 
 **Recommended pairing — [pi-title](https://www.npmjs.com/package/pi-title):** the deck's
-left title band prefers the native session name, and pi-title names each session from
+line-1 subject prefers the native session name, and pi-title names each session from
 its first request. Install it alongside the deck and every session opens already named;
 manual titles are never replaced automatically.
 

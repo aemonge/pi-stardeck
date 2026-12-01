@@ -1,8 +1,8 @@
 # status
 
 A small local [Pi](https://pi.dev) extension that gathers project status and publishes
-structured widgets to `pi-fancy-footer`. It never renders a footer, status block, or
-editor widget itself.
+bounded snapshots on the `galactica-status:header` channel for the pi-stardeck deck. It
+never renders anything itself.
 
 ## Architecture
 
@@ -13,32 +13,18 @@ Pi tool lifecycle + session metadata + OpenSpec CLI + aggregate JSON state
                         normalized immutable state
                                   │
                                   ▼
-             bounded header events + pi-fancy-footer snapshots
+                      bounded header snapshots
 ```
 
-The five stable widget IDs are:
-
-- `galactica.work`
-- `galactica.openspec-progress`
-- `galactica.openspec`
-- `galactica.diagnostics`
-- `galactica.orchestration`
-
-`pi-fancy-footer` remains the only visible footer renderer and supplies native model,
-thinking, context, quota, location, Git, pull-request, and diff information.
+It registers no widgets and no tools. The deck consumes `galactica-status:header` and
+renders the subject from it — nothing else; the room aim, lifecycle, selection, and
+suggestion fields are published for the record and for `/galactica-status`. The three
+commands it registers are `/galactica-status`, `/galactica-status-refresh`, and
+`/galactica-status-debug`.
 
 ## Installation
 
-This repository loads the package from Pi settings:
-
-```json
-{
-    "packages": ["npm:pi-fancy-footer", "./packages/status"]
-}
-```
-
-The relative package path is resolved from `~/.pi/agent/settings.json`, so the managed
-source lives at `.pi/agent/packages/status` in Galactica.
+Composed by the root `@aemonge-dev/pi-stardeck` package; do not install separately.
 
 ## OpenSpec detection
 
@@ -46,9 +32,9 @@ The provider uses the installed OpenSpec CLI and reads only each listed change's
 `.openspec.yaml` schema marker to distinguish Ramona Ideas from Plans:
 
 1. `openspec list --json` finds changes, aggregate progress, state, and the OpenSpec
-   root. The always-visible footer totals completed/total Plans and Tasks. Changes
-   marked `schema: ramona-idea` are excluded from Plan and Task totals; generic OpenSpec
-   changes count as Plans.
+   root. Portfolio totals count completed/total Plans and Tasks; changes marked
+   `schema: ramona-idea` are excluded and generic OpenSpec changes count as Plans. The
+   deck renders none of these totals.
 2. An explicitly selected change is matched by exact ID. With no explicit selection,
    focused collection stops; repository recency never chooses a change.
 3. `openspec show <change> --json` supplies the concise title.
@@ -57,16 +43,15 @@ The provider uses the installed OpenSpec CLI and reads only each listed change's
 5. The task artifact is read once per refresh to recover labels such as `3.8` and kinds
    such as Story, Spike, Lab, or Hack.
 
-The focused change no longer lives in session state: the cockpit reads the
-room aim (`openspec/.focus`) directly and prints its fields verbatim.
-
-active OpenSpec footer by themselves.
+The focused change no longer lives in session state: the provider reads the
+room aim (`openspec/.focus`) on every refresh and publishes its fields; the deck
+renders no chip for them.
 
 ## Room aim and terminal title
 
 The focused change is the Human's room aim — `pios-gate <slug>` writes
 `openspec/.focus`, the cockpit reads it on every refresh and renders its five
-fields verbatim on the right work tile:
+fields, in this order:
 
 ```text
 {change} ⟩ {artifact_name} {artifact-idx} › {task} ⟩ {next-step}
@@ -79,7 +64,7 @@ by their terminal verbs.
 
 Session Work and the `openspec_focus` tool are retired instruments: old
 sessions' versioned custom entries restore fail-soft and carry no writers.
-The focus row falls back to the native session name (named by `pi-title`)
+The subject falls back to the native session name (named by `pi-title`)
 and then to legacy `session-subject` entries from old sessions, read
 defensively and fail-soft.
 
@@ -121,8 +106,8 @@ active only after `sawAgentStart`, before `sawAgentSettled`, and while its `exit
 remains `-1`. Placeholder headline totals are never used because they include queued
 calls. The aggregate contains only child-run and subagent integers; prompts, agent names,
 PIDs, arguments, and child output are discarded. The main Pi process is intentionally
-absent. The deck always renders both counts in its first-row runtime capsule and changes
-zero/live color instead of publishing state-dependent display visibility.
+absent. The deck renders none of these counts; live children render as fleet rows fed by
+pi-subagents instead.
 
 The generic outer request has no `change` or `task` arguments and therefore creates no
 durable focus side effect here. Existing specialized Taskflow calls may still acquire
@@ -130,61 +115,6 @@ exact OpenSpec focus from non-placeholder `change` and `task` arguments. Legacy 
 placeholders are ignored. Human slash commands remain Human-owned manual controls; the
 agent tool may act only on explicit Human direction or an exact declared Task handoff,
 never inferred material Plan selection or Human validation.
-
-A Pi session acquires OpenSpec focus before an OpenSpec-aware Taskflow tool run executes
-when its input contains string `change` and `task` arguments:
-
-```json
-{
-    "action": "run",
-    "args": {
-        "change": "show-active-openspec-in-pi-title",
-        "task": "1.1"
-    }
-}
-```
-
-Taskflow slash-command invocations do not pass through Pi's `tool_call` hook. Set focus
-manually before those runs:
-
-```text
-/openspec-focus
-/openspec-focus show-active-openspec-in-pi-title 1.1
-/openspec-focus replace another-change 2.1
-/openspec-focus clear
-```
-
-Aggregate portfolio progress is independent of focus and remains visible as:
-
-```text
- 7/15 ›  36/45
-```
-
-It occupies the right side of footer row one, opposite the full PWD and Git state. It
-updates from `openspec list --json`; task-list `` replaces `Plans` and notebook ``
-replaces `Tasks`. If no OpenSpec portfolio exists, the slot prefers compact active scope
-(`▶ Focus` or `◇ Validate`) before falling back to dim ` no OpenSpec`.
-Focused-change metadata remains separate and does not replace these totals. The
-no-argument form reports the current focus without changing it. The matching tool calls
-are:
-
-```json
-{"action":"status"}
-{"action":"set","change":"show-active-openspec-in-pi-title","task":"1.1"}
-{"action":"replace","change":"another-change","task":"2.1"}
-{"action":"clear"}
-```
-
-`set` acquires empty focus but refuses a different active Task. `replace` makes that
-switch deliberate. Both acquisition paths clear conflicting Session Work before the
-OpenSpec branch entry is appended. Missing or empty identifiers fail without writing an
-entry, while `clear` appends the branch-local no-focus state.
-
-A conflicting Taskflow tool run is blocked until focus is cleared or deliberately
-replaced. Focus is stored as a versioned custom entry on the active Pi session branch,
-so reload/resume restores the newest valid task or clear entry. Unrelated turns and
-Taskflow success, failure, blocking, pause, or approval states do not clear focus or
-modify OpenSpec task checkboxes.
 
 The extension emits a fallback title immediately at session start, then updates it after
 asynchronous OpenSpec metadata resolves:
@@ -197,15 +127,7 @@ asynchronous OpenSpec metadata resolves:
 
 Control characters and repeated whitespace are removed, titles are bounded, and an
 unchanged refresh does not emit a duplicate title update. Without explicit focus, the
-aggregate footer still reports Plan and Task totals without selecting a change. The
-legacy focused-status producer also gives quiet state feedback:
-
-- actionable task work exists: dim `○ OpenSpec · no focus`
-- no actionable task work exists: dim `○ OpenSpec · clear`
-- no `openspec/` project exists: row one shows Focus when active, otherwise dim
-  ` no OpenSpec`
-- OpenSpec status cannot be read: the last aggregate remains while focused status
-  reports unavailable
+aggregate snapshot still carries Plan and Task totals without selecting a change.
 
 While focused, it prioritizes the active action over duplicated metadata:
 
@@ -214,8 +136,8 @@ While focused, it prioritizes the active action over duplicated metadata:
 ```
 
 The ratio replaces a redundant percentage, the focused task replaces the change title,
-and regular output is published without a producer-side character cap. Fancy Footer
-therefore truncates only when the allocated terminal width is genuinely exhausted.
+and regular output is published without a producer-side character cap. The deck wraps
+or truncates the subject only when the terminal width is genuinely exhausted.
 
 ## Diagnostics sources
 
@@ -309,11 +231,6 @@ prevent Pi from starting.
 
 ## Commands
 
-- `/work` — show Session Work; use `set <intent>`, `validate`, or `clear` to transition
-  explicit ephemeral focus metadata.
-- `/openspec-focus` — show the current focus; pass `<change> <task>` or
-  `set <change> <task>` to focus, `replace <change> <task>` to deliberately replace, or
-  `clear` to persist no focus.
 - `/galactica-status` — concise integration and normalized-state summary.
 - `/galactica-status-refresh` — reload configuration and refresh all enabled sources;
   this is the only default trigger for an optional command.
@@ -329,7 +246,7 @@ Results are cached. Only small, directly relevant directories are watched
 non-recursively; events are debounced. Footer snapshots and terminal titles are emitted
 only when changed. Watchers and timers are closed on shutdown/reload.
 
-Missing optional state hides its widget. Malformed or transiently unreadable state
+Missing optional state hides its slot. Malformed or transiently unreadable state
 preserves the last good value and marks it stale. Errors remain bounded and visible only
 through debug output. Expensive test suites are never started unless explicitly
 configured.
@@ -346,10 +263,8 @@ This package implements the import-free `pi-fancy-footer` **protocol 1** shipped
 
 Protocol 1 does not expose semantic-status, priority, tooltip, or width-callback fields.
 The producer therefore orders text by semantic priority and publishes complete regular
-content; Fancy Footer owns final width allocation and truncation.
-
-Pi 0.84.2 and `pi-fancy-footer` 3.0.1 run on the pnpm-managed Node 24.19.0 runtime,
-satisfying both packages' declared engine requirements.
+content; the deck owns final width allocation and truncation. The channel name
+predates the footer fork's removal and is slated for renaming.
 
 ## Adding another provider
 
@@ -361,19 +276,4 @@ satisfying both packages' declared engine requirements.
 
 ## Uninstall
 
-From the Galactica repository:
-
-```sh
-# Remove the two package entries from .pi/agent/settings.json.
-rm -f ~/.pi/agent/galactica-status.json ~/.pi/agent/fancy-footer.json
-rm -rf .pi/agent/packages/status
-rm -f .pi/agent/galactica-status.json .pi/agent/fancy-footer.json
-mv .pi/agent/extensions/openspec-footer.ts.disabled \
-  .pi/agent/extensions/openspec-footer.ts
-mv .pi/agent/extensions/pi-footer.json.disabled \
-  .pi/agent/extensions/pi-footer.json
-npm --prefix ~/.pi/agent/npm uninstall pi-fancy-footer
-npm --prefix ~/.pi/agent/npm install pi-footer
-```
-
-Then restore `npm:pi-footer` in settings and run `/reload` or restart Pi.
+Remove the root package (`pi uninstall @aemonge-dev/pi-stardeck`) and run `/reload`.
