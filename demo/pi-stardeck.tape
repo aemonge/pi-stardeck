@@ -37,16 +37,16 @@ Show
 Wait+Screen@30s /Installed npm:@aemonge-dev\/pi-stardeck/
 Sleep 1s
 
-# Launch a clean cockpit session inside the aimed demo room: the room aim
-# (openspec/.focus) drives the verbatim work tile and the focus spec on
-# the engine row.
+# Launch a clean cockpit session: line 1 carries the subject with the engine
+# cluster, line 2 the path and git with the machine tail. The fleet section
+# appears only while pi-subagents children run (none in this recording); the
+# room aim is still read by the status provider but no longer rendered.
 Type "cd $DEMO_HOME/demo-room && clear && pi --offline --no-session --no-context-files --tui-mode regular"
 Enter
 Hide
 Sleep 12s
 Show
-Wait+Screen@60s /waiting/
-Wait+Screen@10s /hello-script/
+Wait+Screen@60s /demo-room/
 Sleep 4s
 
 # Exercise a real ephemeral title change without creating a session.

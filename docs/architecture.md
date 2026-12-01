@@ -41,6 +41,9 @@ The composed modules currently coordinate through:
 - `galactica-status:prompt-row` — prompt-rail telemetry;
 - `pi-vim:mode-change` — bounded editor mode events;
 - `pi-mcp-adapter/status/v1` — optional MCP availability.
+- `subagents:rpc:v1:*` (pi-subagents, external) — optional fleet feed: `ping`
+  handshake, coalesced `status` reads, and the event names it advertises; no
+  package, no rows.
 
 These channels are compatibility boundaries. Consolidation may centralize their types
 but must not silently change semantics or permit sensitive payloads. Selection is an
@@ -55,6 +58,17 @@ blue for explicit selection, and keeps ordinary activity neutral. Recovery activ
 its direction return to blue together; other ordinary direction remains green.
 Incomplete progress stays neutral and right-aligned, while yellow/red remain reserved
 for attention and blocked states.
+
+The deck has no toggleable band (round 4, 2026-12-01): the engine cluster closes
+line 1 beside the Human-owned subject (compacting right-to-left, and yielding
+entirely before the subject would truncate), the machine tail closes line 2 after
+the severity alert (yielding right-to-left so identity never drops), and the
+OpenSpec Work tile and aim chip are retired. The live fleet — optional
+`pi-subagents` children — renders as rows under the identity row from that
+package's documented host contract: one row per running child by agent name with
+the tool class in flight, counts, and tokens, and the `[needs you]` bracket for a
+child awaiting the Human. Prompts, tool arguments, run ids, and child output never
+enter the deck; the feed fails soft without the package.
 
 ## Target module shape
 

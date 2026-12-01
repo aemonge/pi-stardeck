@@ -3,6 +3,15 @@
 This is a Galactica-managed local fork of [`pi-vim`](https://github.com/lajarre/pi-vim)
 0.14.1.
 
+## Working spinner embedded in the editor border (pi-stardeck, 2026-12-01)
+
+`ModalEditor` passes `{ embedWorkingStatus: true }` to `CustomEditor`, so Pi
+1.7.0 draws its working spinner inside the editor border instead of on a
+standalone row above it. The pinned `@earendil-works/pi-coding-agent` 0.84.x
+types predate the option, so the base class is widened through a typed cast
+(`WorkingStatusEditorBase`); older Pi ignores the extra constructor argument.
+No other pi-vim behavior changes.
+
 ## Prompt telemetry rails
 
 The lifecycle header owns the `❯` prompt anchor. Compact status islands now float inside

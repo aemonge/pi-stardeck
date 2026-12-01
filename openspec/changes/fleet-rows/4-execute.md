@@ -246,3 +246,27 @@ showed nothing while pi-subagents reported `4/4 running`.
 - Final: fixed (reviewer lane, round 3) — stale test title and plan text.
 - Not ours: Pi core's `⠼ Working` row; pi-subagents' own widget and
   FleetView until the Human sets the three settings keys.
+
+## Round 5 (Human, 2026-12-01): working spinner embedded; docs and tape; probe expectation
+
+- Final: built — `ModalEditor` passes `{ embedWorkingStatus: true }` to
+  `CustomEditor` (Pi 1.7.0), so Pi draws its working spinner inside the
+  editor border instead of on a standalone row. The pinned 0.84.x types
+  predate the option, so the base is widened through a typed cast with a
+  SAFETY comment; older Pi ignores the extra argument. Provenance recorded in
+  `packages/pi-vim-top-border/LOCAL-CHANGES.md`. Evidence: `tsc` clean on
+  the vim package against the pinned types; the package's own tests need
+  `tsx` and did not run here.
+- Final: fixed — `test/local-load-probe.test.ts` still expected
+  `stardeck-extra` among the local package's commands (foreground scout);
+  removed. Needs `tsx` to run — unverified here.
+- Final: built — README "The cockpit" and the module list describe the
+  round-4 frame, the fleet section, and the recommended pi-subagents
+  settings; `docs/architecture.md` records the frame and the external
+  `subagents:rpc:v1:*` seam; `demo/pi-stardeck.tape` waits on the new
+  frame's strings (`/demo-room/`) instead of the retired activity row and
+  aim chip. The GIF is re-recorded by the Human (`vhs` is not available
+  here).
+- Reviewer lane (round 3): layout verdict OK; stale strings corrected.
+- Pre-existing, not ours: 18 `as unknown as` casts in the imported pi-vim
+  fork (pi-lens advisories; the repo's own lint gate could not run here).

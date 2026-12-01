@@ -265,7 +265,22 @@ type ModalEditorOptions = {
   deckRenderer?: ((width: number, modeRail: PiVimModeRail) => string[]) | null;
 };
 
-export class ModalEditor extends CustomEditor {
+// Pi 1.7.0 lets a custom editor embed the working spinner in its border
+// (`{ embedWorkingStatus: true }`) instead of a standalone row; the pinned
+// 0.84.x types predate the option, so the base is widened here and older Pi
+// simply ignores the extra argument. It is Pi's own spinner, relocated — the
+// deck still wires no clock of its own.
+type WorkingStatusEditorBase = new (
+  tui: CustomEditorConstructorArgs[0],
+  theme: CustomEditorConstructorArgs[1],
+  kb: CustomEditorConstructorArgs[2],
+  opts?: { embedWorkingStatus?: boolean },
+) => CustomEditor;
+// SAFETY: the runtime class is Pi's CustomEditor; only its constructor's
+// type is widened by one optional argument that older Pi ignores.
+const WorkingStatusCustomEditor = CustomEditor as unknown as WorkingStatusEditorBase;
+
+export class ModalEditor extends WorkingStatusCustomEditor {
   private readonly appKeybindings: CustomEditorConstructorArgs[2];
   private mode: Mode = 'insert';
   private pendingMotion: PendingMotion = null;
@@ -366,7 +381,7 @@ export class ModalEditor extends CustomEditor {
     kb: CustomEditorConstructorArgs[2],
     opts?: ModalEditorOptions,
   ) {
-    super(tui, theme, kb);
+    super(tui, theme, kb, { embedWorkingStatus: true });
     this.appKeybindings = kb;
     this.cursorShapeRuntime = getCursorShapeRuntime(tui);
     this.labelColorizers = opts?.labelColorizers ?? null;
