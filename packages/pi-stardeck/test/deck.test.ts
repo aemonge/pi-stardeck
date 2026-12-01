@@ -1697,7 +1697,7 @@ test('a long subject keeps its own wrap and the cluster yields; the tail keeps l
   for (const line of lines) assert.ok(visibleWidth(line) <= 100);
 });
 
-test('the fleet section opens with a dotted rule and a dim label, closed by no rule of its own', () => {
+test('the fleet section is a dotted rule then the rows — no label, no closing rule', () => {
   const state = titleFixture({ title: IDLE_TITLE });
   state.fleet = [
     { agent: 'scout', async: true, attention: false, toolClass: 'grepping' },
@@ -1705,8 +1705,13 @@ test('the fleet section opens with a dotted rule and a dim label, closed by no r
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
   const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
   assert.equal(rules.length, 2);
-  assert.equal(lines[rules[1]! + 1], '󰚩 fleet');
-  assert.ok(lines[rules[1]! + 2]?.includes('󰚩 scout'));
+  // Human verdict 2026-12-01: no label at all — two children, two lines;
+  // one child, one line.
+  assert.ok(
+    lines[rules[1]! + 1]?.includes('󰚩 scout'),
+    'the first row follows the rule',
+  );
+  assert.equal(lines.join('\n').includes('fleet'), false);
   assert.equal(
     lines.at(-1)?.includes('scout'),
     true,

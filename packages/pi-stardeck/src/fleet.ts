@@ -408,9 +408,3 @@ export function renderFleetRows(
     wideRow(row, index === shown.length - 1 ? overflow : 0, bounded, theme),
   );
 }
-
-/** The section label above the rows — dim, lowercase, one row, only while
- * rows exist (round 4: "not the literal SUB-AGENTS" — Human verdict). */
-export function renderFleetLabel(theme: Theme): string {
-  return color(theme, 'dim', `${AGENT_ICON} fleet`);
-}

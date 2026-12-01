@@ -18,7 +18,6 @@ Wide (≥ 80 columns), two running, two more behind the cap:
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
 󰴻 <path> ⟩ <branch> › <git>        󰅙 N › 󰱱 N ⟩ /pi-status ⟩ 󰈸 cpu › 󰘚 mem › mcp ⟩ 󰜦 cost
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 fleet
 󰚩 scout  async        󰗚 reading                      turn 2 › 4 tools › 󰆆 22.3K
 ── ⠼ INSERT ─────────────────────────────────────────────────────────────── (Pi's editor rule closes it)
 ```
@@ -47,8 +46,8 @@ context) so the Human-owned subject stays single, and yielding entirely when
 the subject would otherwise lose a word. The machine tail closes line 2 after
 the severity alert, yielding right-to-left so the identity never drops. The
 OpenSpec Work tile and aim chip are retired with OpenSpec. The fleet section
-opens under identity with a dotted rule and the dim label `󰚩 fleet`; Pi's solid
-editor rule closes it. `/stardeck-extra` and the `stardeckExtraInfo` setting are
+opens under identity with a dotted rule and no label (Human verdict: two
+children, two lines; one, one); Pi's solid editor rule closes it. `/stardeck-extra` and the `stardeckExtraInfo` setting are
 retired — the deck registers no command.
 
 ## Files
@@ -61,7 +60,7 @@ retired — the deck registers no command.
   `renderFleetRows`. Pure; never reads `id`, `goal`, `task`, `recentOutput*`,
   `currentToolArgs`, `startedAt`.
 - `packages/pi-stardeck/src/deck.ts` — `fleet?: FleetRow[]` on
-  `HeaderDeckState`; the labelled section under the identity row; the engine
+  `HeaderDeckState`; the rows under the identity row, no label; the engine
   cluster on line 1 and the machine tail on line 2 (round 4). Absent or
   empty fleet → no section.
 - `packages/pi-stardeck/index.ts` — the feed: RPC `ping` (1 s timeout) and the

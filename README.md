@@ -17,7 +17,7 @@ composition, Vim command handling, and responsive operational telemetry in one p
 Header Deck ◀── line 1: chips ⟩ subject … engine cluster
     │            (model › thinking ⟩ context › quota, yielding right-to-left)
     │            line 2: path ⟩ git … machine tail (alert ⟩ cpu › memory › mcp ⟩ cost)
-    │            fleet:   󰚩 fleet + one row per live child, only while pi-subagents run
+    │            fleet:   one row per live child, only while pi-subagents run
     │
     └── bottom separator ◀── live Vim Normal / Visual / EX / Insert feedback
 

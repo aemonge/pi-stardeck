@@ -11,7 +11,7 @@ import type {
 } from './gauge.ts';
 import type { ResourceTelemetry } from './process-resources.ts';
 import { formatDeckCountdown } from './gauge.ts';
-import { renderFleetLabel, renderFleetRows, type FleetRow } from './fleet.ts';
+import { renderFleetRows, type FleetRow } from './fleet.ts';
 
 export interface HeaderDeckModeRail {
   plain: string;
@@ -715,17 +715,15 @@ export function renderHeaderDeck(
     machineRight.trimEnd(),
     boundedWidth,
   );
-  // fleet-rows (round 4): below identity — a dotted rule, a dim label, the
-  // rows; Pi's solid editor rule closes the section, so a deck without a
-  // fleet keeps exactly one rule.
+  // fleet-rows (round 4): below identity — a dotted rule, then the rows,
+  // no label (Human verdict: two children, two lines); Pi's solid editor
+  // rule closes the section, so a deck without a fleet keeps one rule.
   const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
   const rows: string[] = [
     ...titleRows,
     dottedRule,
     identityLine,
-    ...(fleetLines.length > 0
-      ? [dottedRule, renderFleetLabel(theme), ...fleetLines]
-      : []),
+    ...(fleetLines.length > 0 ? [dottedRule, ...fleetLines] : []),
   ];
   return rows.map((line) => fitWithoutDanglingSeparator(line, boundedWidth));
 }

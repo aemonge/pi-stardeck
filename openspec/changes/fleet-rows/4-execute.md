@@ -305,3 +305,13 @@ showed nothing while pi-subagents reported `4/4 running`.
   external reader, `semanticColor`, `trailingBare`, publisher fields parsed
   but never read, `approvalRequired` always false, `parseTitleActivity`.
   Proposed as its own cleanup Step.
+
+## Round 7 (Human, 2026-12-01): no label
+
+- Finding (Human): "I don't need a label at all — two sub-agents, two lines;
+  one, one line."
+- Final: built — the fleet section is a dotted rule and then the rows;
+  `renderFleetLabel` deleted; README, architecture and plan no longer
+  promise a nameplate — `the fleet section is a dotted rule then the rows —
+  no label, no closing rule` RED→GREEN, suite 163/163; prettier and tsc
+  clean; calm smoke OK.
