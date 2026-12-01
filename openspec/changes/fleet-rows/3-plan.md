@@ -14,18 +14,26 @@ fails soft).
 Wide (≥ 80 columns), two running, two more behind the cap:
 
 ```
-󰆧 󰓦 󰁉 󰒘 ⟩ <subject>
-┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 scout  async        󰈢 grepping                              turn 2 › 4 tools
-󰚩 reviewer             󰏫 editing                    turn 3 › 7 tools › 󰆆 12.4K › +2
+󰆧 󰓦 󱁉 󰒘 ⟩ <subject>
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
 󰴻 <path> ⟩ <branch>
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+󰚩 scout  async        󰈢 grepping                              turn 2 › 4 tools
+󰚩 reviewer             󰏫 editing                    turn 3 › 7 tools › 󰆆 12.4K › +2
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
 ```
 
 Attention rides the agent name in the deck's bracket shape:
 `󰚩 reviewer  [󰱱 needs you]`. Under 80 columns the rows compact to one line:
 `󰚩 scout › 󰚩 reviewer › +2`. No fleet → no rows, no rules added, deck
 unchanged.
+
+Human verdict 2026-12-01: the section sits **below** the identity row, so
+identity stays anchored under the subject and the fleet grows toward the
+prompt between its own two dotted rules. Row names and tokens come from the
+fleet DTO (`data.fleet.entries`; the parent appears as `agent: "workflow"` and
+never renders); tool class and counts are enriched from the snapshot by agent;
+a run with a fallback label and no named lanes renders nothing.
 
 The `󰆆` tile rides foreground rows only: no async snapshot node carries
 `tokens` (review finding 3), so the async row shows counts and nothing it

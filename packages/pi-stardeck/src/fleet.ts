@@ -157,24 +157,48 @@ function childRow(child: Record<string, unknown>): FleetRow | undefined {
   return row;
 }
 
+/** Labels pi-subagents falls back to when a job carries no agent list — a
+ * workflow container, or a live lane whose name lives in its steps. */
+const FALLBACK_LABELS = new Set([
+  'subagent',
+  'workflow',
+  'single',
+  'parallel',
+  'chain',
+]);
+
 /** `asyncSnapshot.runs[]` → rows. Live means `queued`/`running`, plus a
  * `paused` run awaiting the Human (a workflow child that detached through
  * `contact_supervisor`); any other paused run is finalized and belongs to
  * the transcript. A run with children renders its live lanes instead of the
  * parent row; a lane's `name` embeds the goal, so only the `(agent)` part
- * ever reaches the deck. */
+ * ever reaches the deck. A run with a fallback label and no named children
+ * is a container or an anonymous lane and renders nothing here — the fleet
+ * DTO names those. */
 export function parseFleetSnapshot(snapshot: unknown): FleetRow[] {
   if (!isRecord(snapshot) || !Array.isArray(snapshot.runs)) return [];
   const rows: FleetRow[] = [];
   for (const run of snapshot.runs) {
     if (!isRecord(run)) continue;
+    const named = label(run.label);
     if (Array.isArray(run.children) && run.children.length > 0) {
+      const lanes: FleetRow[] = [];
       for (const child of run.children) {
         const lane = isRecord(child) ? childRow(child) : undefined;
-        if (lane) rows.push(lane);
+        if (lane) lanes.push(lane);
       }
+      // A one-lane run is the lane: its own activity (tool in flight,
+      // counts) belongs to that row.
+      if (lanes.length === 1 && isRecord(run.activity)) {
+        const toolClass = fleetToolClass(run.activity.currentTool);
+        if (toolClass && !lanes[0]?.toolClass && lanes[0])
+          lanes[0].toolClass = toolClass;
+        if (lanes[0]) activityCounts(run.activity, lanes[0]);
+      }
+      rows.push(...lanes);
       continue;
     }
+    if (named === undefined || FALLBACK_LABELS.has(named)) continue;
     const activity = isRecord(run.activity) ? run.activity : {};
     const attention = activity.state === 'needs_attention';
     const live =
@@ -224,13 +248,44 @@ export function parseFleetProgress(progress: unknown): FleetRow[] {
   return rows;
 }
 
-/** An RPC `status` reply → rows. Anything but a successful reply carrying
- * `data.asyncSnapshot` clears the rows — stale never survives a gap. */
+/** An RPC `status` reply → rows. Names and tokens come from the fleet DTO
+ * (resolved agents, never the parent `workflow`); tool class and counts are
+ * enriched from the snapshot by agent. Anything but a successful reply
+ * clears the rows — stale never survives a gap. */
 export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
   if (!isRecord(reply) || reply.success !== true || !isRecord(reply.data)) {
     return [];
   }
-  return parseFleetSnapshot(reply.data.asyncSnapshot);
+  const snapshotRows = parseFleetSnapshot(reply.data.asyncSnapshot);
+  const fleet =
+    isRecord(reply.data.fleet) && Array.isArray(reply.data.fleet.entries)
+      ? reply.data.fleet.entries
+      : [];
+  const rows: FleetRow[] = [];
+  for (const entry of fleet) {
+    if (!isRecord(entry)) continue;
+    const agent = label(entry.agent);
+    if (!agent || agent === 'workflow') continue;
+    const live = snapshotRows.find((row) => row.agent === agent);
+    const tokens = isRecord(entry.tokens) ? count(entry.tokens.total) : undefined;
+    rows.push({
+      agent,
+      async: true,
+      attention: live?.attention ?? false,
+      ...(live?.toolClass ? { toolClass: live.toolClass } : {}),
+      ...(live?.turnCount !== undefined ? { turnCount: live.turnCount } : {}),
+      ...(live?.toolCount !== undefined ? { toolCount: live.toolCount } : {}),
+      ...(tokens !== undefined
+        ? { tokens }
+        : live?.tokens !== undefined
+          ? { tokens: live.tokens }
+          : {}),
+    });
+  }
+  for (const row of snapshotRows) {
+    if (!rows.some((known) => known.agent === row.agent)) rows.push(row);
+  }
+  return rows;
 }
 
 const FLEET_EVENT_KEYS = [

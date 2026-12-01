@@ -1797,7 +1797,7 @@ test('a waiver matching no live notice text is inert', () => {
 
 // --- fleet-rows: the section between the rules --------------------------------
 
-test('fleet rows sit between two dotted rules above the identity row', () => {
+test('fleet rows sit below the identity row, between two dotted rules', () => {
   const state = titleFixture({ title: IDLE_TITLE });
   state.fleet = [
     {
@@ -1813,11 +1813,12 @@ test('fleet rows sit between two dotted rules above the identity row', () => {
 
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
   const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
-  // One extra dotted rule: the fleet section's own bottom border.
-  assert.equal(rules.length, 2);
-  assert.ok(lines[rules[0]! + 1]?.includes('󰚩 scout'));
-  assert.ok(lines[rules[0]! + 2]?.includes('[󰱱 needs you]'));
-  assert.equal(lines[rules[1]! + 1]?.startsWith('\u{F07B} '), true);
+  // Human verdict 2026-12-01: identity stays anchored under the subject; the
+  // fleet section follows it between its own two dotted rules.
+  assert.equal(rules.length, 3);
+  assert.equal(lines[rules[0]! + 1]?.startsWith('\u{F07B} '), true);
+  assert.ok(lines[rules[1]! + 1]?.includes('󰚩 scout'));
+  assert.ok(lines[rules[1]! + 2]?.includes('[󰱱 needs you]'));
   // The fleet section renders in the OFF daily view too — it is a glance,
   // not extra info.
   assert.equal(state.extraInfo, false);

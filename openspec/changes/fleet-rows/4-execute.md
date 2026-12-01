@@ -164,3 +164,34 @@ showed nothing while pi-subagents reported `4/4 running`.
 - Human-owned: `"subagents": { "asyncWidget": false, "fleetView": false,
   "inlineToolDisplay": "summary" }` in Pi settings silences pi-subagents' own
   widget and FleetView beside the deck; this package never writes it.
+
+## Validation round 2 (Human, 2026-12-01): empty-looking rows, layout below identity
+
+- Finding: every lane rendered as `subagent  async` with no class or counts.
+  Evidence from the run directory: live workflow lanes are separate
+  top-level runs whose `label` falls back (the job carries no agent list),
+  the parent workflow is a container with empty `children[]`, and the agent
+  name lives in `steps[0].agent` — visible to a host only through
+  `children[].name` when steps are loaded, or through the fleet DTO.
+- Final: fixed — rows take names and tokens from `data.fleet.entries`
+  (resolved agents; the `workflow` parent is skipped), class and counts are
+  enriched from the snapshot by agent, and a run with a fallback label and
+  no named lanes renders nothing — `rows take their names from the fleet
+  DTO …` and `without the fleet capability …` RED→GREEN; two older tests
+  restated to the new law (the `subagent` fallback was the defect); suite
+  162/162.
+- Final: fixed — the fleet section sits below the identity row between its
+  own two dotted rules (Human verdict: "super mega ideally") — deck test
+  restated, smoke expectations updated.
+- Final: fixed — a fleet entry that duplicates a live foreground child
+  yields to the foreground row (the DTO lists foreground children too).
+- Final: fixed (reviewer child, Minor) — a lease firing after its read
+  already settled no longer flips `fleetStatusInFlight` under a newer read
+  (`done` guard in `finish`).
+- Ruling: the reviewer child's "`startFleetFeed` from the factory" finding
+  is a misread — the call lives inside `session_start` and its listener is
+  tracked in `fleetStops`; no change. Cost if wrong: none.
+- Final: minor (deferred): no test asserts zero timers and listeners after
+  `session_shutdown` (reviewer child).
+- Not ours: Pi core's `⠼ Working (33s)` line; pi-subagents' own widget and
+  FleetView until the Human sets the three settings keys.

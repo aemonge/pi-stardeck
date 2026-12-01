@@ -191,18 +191,96 @@ test('run labels are bounded and stripped of ANSI and control characters', () =>
       'not a run',
     ]),
   );
-  assert.equal(rows.length, 2);
+  // The anonymous run renders nothing: its name comes from the fleet DTO,
+  // never the `subagent` fallback that produced empty-looking rows.
+  assert.equal(rows.length, 1);
   assert.equal(rows[0]?.agent.startsWith('scout x'), true);
   assert.ok((rows[0]?.agent.length ?? 0) <= 48);
-  assert.equal(rows[1]?.agent, 'subagent');
 });
 
 test('a malformed snapshot yields no rows', () => {
   assert.deepEqual(parseFleetSnapshot(undefined), []);
   assert.deepEqual(parseFleetSnapshot({ runs: 'nope' }), []);
-  assert.deepEqual(parseFleetSnapshot({ runs: [{ state: 'running' }, 7] }), [
-    { agent: 'subagent', async: true, attention: false },
+  assert.deepEqual(parseFleetSnapshot({ runs: [{ state: 'running' }, 7] }), []);
+});
+
+// --- status reply → rows (fleet names + snapshot activity) -------------------
+
+test('rows take their names from the fleet DTO and their activity from the snapshot', () => {
+  // Live workflow lanes are separate runs whose label falls back to
+  // `subagent`; the fleet DTO carries the resolved agent. The parent
+  // workflow is `agent: "workflow"` and never renders.
+  const reply = {
+    version: 1,
+    requestId: 'r',
+    success: true,
+    data: {
+      fleet: {
+        version: 1,
+        totalActive: 3,
+        entries: [
+          { key: 'fleet-1', agent: 'workflow', startedAt: 1, tokens: { total: 99 } },
+          {
+            key: 'fleet-2',
+            agent: 'scout',
+            role: 'task-1',
+            startedAt: 2,
+            tokens: { total: 31_729 },
+          },
+          {
+            key: 'fleet-3',
+            agent: 'reviewer',
+            role: 'task-2',
+            startedAt: 3,
+            tokens: { total: 12_000 },
+          },
+        ],
+      },
+      asyncSnapshot: {
+        runs: [
+          { id: 'p', kind: 'workflow', label: 'subagent', state: 'running' },
+          {
+            id: 'c1',
+            kind: 'subagent',
+            label: 'subagent',
+            state: 'running',
+            activity: {
+              state: 'active',
+              currentTool: 'read',
+              turnCount: 2,
+              toolCount: 4,
+            },
+            children: [{ name: 'task-1 (scout)', state: 'running' }],
+          },
+          { id: 'c2', kind: 'subagent', label: 'subagent', state: 'running' },
+        ],
+      },
+    },
+  };
+  assert.deepEqual(fleetRowsFromStatusReply(reply), [
+    {
+      agent: 'scout',
+      async: true,
+      attention: false,
+      toolClass: 'reading',
+      turnCount: 2,
+      toolCount: 4,
+      tokens: 31_729,
+    },
+    { agent: 'reviewer', async: true, attention: false, tokens: 12_000 },
   ]);
+});
+
+test('without the fleet capability the snapshot rows stand alone', () => {
+  const reply = {
+    success: true,
+    data: {
+      asyncSnapshot: {
+        runs: [{ id: 'c', kind: 'subagent', label: 'subagent', state: 'running' }],
+      },
+    },
+  };
+  assert.deepEqual(fleetRowsFromStatusReply(reply), []);
 });
 
 // --- foreground details.progress[] → rows ----------------------------------

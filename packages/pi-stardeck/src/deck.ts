@@ -698,15 +698,16 @@ export function renderHeaderDeck(
   // Post-verdict reshape: subject (chips leading) / dim seam / identity
   // row / and — when the extra band is on — a second dim seam over the
   // machine tail and engine cluster.
-  // fleet-rows: the live fleet sits between the subject rule and the
-  // identity row; the identity row's rule doubles as the section's bottom
-  // border, so a deck without a fleet keeps exactly one rule.
+  // fleet-rows: the live fleet sits BELOW the identity row (Human verdict
+  // 2026-12-01) — identity stays anchored under the subject, and the fleet
+  // grows toward the prompt between two dotted rules; a deck without a
+  // fleet keeps exactly one rule.
   const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
   const rows: string[] = [
     ...titleRows,
     dottedRule,
-    ...(fleetLines.length > 0 ? [...fleetLines, dottedRule] : []),
     identityLine,
+    ...(fleetLines.length > 0 ? [dottedRule, ...fleetLines, dottedRule] : []),
   ];
   if (state.extraInfo) {
     const engineRight = modelGroupLeft(state, theme);

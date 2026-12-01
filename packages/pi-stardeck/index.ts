@@ -201,10 +201,18 @@ export default function galacticaContextHeader(
   const sameRows = (left: readonly FleetRow[], right: readonly FleetRow[]): boolean =>
     JSON.stringify(left) === JSON.stringify(right);
 
-  const fleetRows = (): FleetRow[] => [
-    ...fleetAsyncRows,
-    ...[...fleetForeground.values()].flat(),
-  ];
+  // Fleet rows: the fleet DTO also lists foreground children, so an async
+  // row that merely duplicates a live foreground child yields to it (the
+  // foreground row carries the tool in flight).
+  const fleetRows = (): FleetRow[] => {
+    const foreground = [...fleetForeground.values()].flat();
+    return [
+      ...fleetAsyncRows.filter(
+        (row) => !foreground.some((live) => live.agent === row.agent),
+      ),
+      ...foreground,
+    ];
+  };
 
   // One RPC round trip: listen for the reply first, emit the request, give
   // up quietly after FLEET_RPC_TIMEOUT_MS (no pi-subagents, or none
@@ -253,7 +261,12 @@ export default function galacticaContextHeader(
     );
     const closeTimeout = () => clearTimeout(timeout);
     fleetStops.push(closeTimeout);
+    // One read finishes once: a lease firing after this read already settled
+    // must not flip `fleetStatusInFlight` under a newer read in flight.
+    let done = false;
     const finish = (): void => {
+      if (done) return;
+      done = true;
       const index = fleetStops.indexOf(closeTimeout);
       if (index >= 0) fleetStops.splice(index, 1);
       fleetStatusInFlight = false;
