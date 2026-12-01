@@ -187,6 +187,7 @@ export default function galacticaContextHeader(
   let fleetEventsSubscribed = false;
   let fleetRequestId = 0;
   let fleetLeaseTimer: ReturnType<typeof setTimeout> | undefined;
+  let fleetLeaseExpired = false;
   // What the status store reports when the fleet feed degrades.
   let fleetStatus = 'none';
   let fleetNote = '';
@@ -277,10 +278,20 @@ export default function galacticaContextHeader(
       fleetNote = note;
       publishCapabilityHealth();
       if (status === 'timeout') {
-        if (!fleetLeaseTimer) {
+        if (fleetLeaseExpired) {
+          // The lease's own re-read never answered: pi-subagents is gone
+          // or wedged, and the rows go with it.
+          fleetLeaseExpired = false;
+          fleetAsyncRows = [];
+          fleetStatus = 'stale';
+          fleetNote = 'lease expired';
+          publishCapabilityHealth();
+          requestRender?.();
+        } else if (!fleetLeaseTimer) {
           fleetLeaseTimer = setTimeout(() => {
             fleetLeaseTimer = undefined;
-            settle([], 'stale', 'lease expired');
+            fleetLeaseExpired = true;
+            requestFleetStatus();
           }, FLEET_STALE_MS);
         }
         finish();
@@ -288,9 +299,19 @@ export default function galacticaContextHeader(
       }
       if (fleetLeaseTimer) clearTimeout(fleetLeaseTimer);
       fleetLeaseTimer = undefined;
+      fleetLeaseExpired = false;
       if (!sameRows(fleetAsyncRows, rows)) {
         fleetAsyncRows = rows;
         requestRender?.();
+      }
+      // Rows on screen carry a lease: a run that ends without a final event
+      // is re-read here, so the deck never shows a finished child forever.
+      if (fleetAsyncRows.length > 0) {
+        fleetLeaseTimer = setTimeout(() => {
+          fleetLeaseTimer = undefined;
+          fleetLeaseExpired = true;
+          requestFleetStatus();
+        }, FLEET_STALE_MS);
       }
       finish();
     };
@@ -340,6 +361,7 @@ export default function galacticaContextHeader(
     fleetStatusTimer = undefined;
     if (fleetLeaseTimer) clearTimeout(fleetLeaseTimer);
     fleetLeaseTimer = undefined;
+    fleetLeaseExpired = false;
     fleetStatusInFlight = false;
     fleetStatusQueued = false;
     fleetEventsSubscribed = false;

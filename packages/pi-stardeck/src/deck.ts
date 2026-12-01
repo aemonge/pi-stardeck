@@ -671,19 +671,20 @@ export function renderHeaderDeck(
   // tail silently, so compare content — when the cluster's room would cost
   // the Human-owned title its last word, the cluster yields entirely.
   if (engineRight !== '') {
-    // Wrapping only inserts breaks, so the band is complete exactly when its
-    // collapsed text equals the title's.
-    const collapse = (lines: string[]): string =>
-      lines
-        .map((line) => line.replace(ANSI_ESCAPE, ''))
-        .join(' ')
-        .replace(/\s+/gu, ' ')
-        .trim();
+    // The cluster renders only when the subject is identical with and
+    // without it — no word lost (bandWrap caps at two lines and drops the
+    // tail silently), no extra line, and no cut on line 1 by the row fit.
     const whole = titleBandLines(state, boundedWidth, theme, lead);
-    if (
-      collapse(focusLines) !== collapse([naturalLine]) &&
-      collapse(whole) === collapse([naturalLine])
-    ) {
+    const fitted = truncateToWidth(
+      focusLines[0] ?? '',
+      Math.max(0, boundedWidth - visibleWidth(engineRight) - 1),
+      '…',
+    );
+    const intact =
+      focusLines.length === whole.length &&
+      focusLines.every((line, index) => line === whole[index]) &&
+      visibleWidth(fitted) >= visibleWidth(focusLines[0] ?? '');
+    if (!intact) {
       focusLines = whole;
       engineRight = '';
     }

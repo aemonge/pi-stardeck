@@ -144,6 +144,26 @@ test('workflow lanes become rows from the snapshot children — agent only, neve
   assert.equal(text.includes('scout, reviewer, oracle'), false, 'no parent row');
 });
 
+test('anonymous lanes never render — a child without a derivable agent is skipped', () => {
+  const rows = parseFleetSnapshot(
+    snapshot([
+      {
+        label: 'subagent',
+        state: 'running',
+        children: [
+          { state: 'running' },
+          { name: 'task-2 (reviewer)', state: 'running' },
+        ],
+      },
+    ]),
+  );
+  assert.deepEqual(rows, [{ agent: 'reviewer', async: true, attention: false }]);
+  assert.deepEqual(
+    parseFleetProgress([{ index: 0, status: 'running', task: 'no agent' }]),
+    [],
+  );
+});
+
 test('a run paused for the Human stays live with the attention flag', () => {
   // pi-subagents marks a workflow `paused` + `needs_attention` when a child
   // detaches through contact_supervisor — the one moment the bracket exists.

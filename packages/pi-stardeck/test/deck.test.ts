@@ -401,7 +401,10 @@ test('gives the complete selected scope a bounded full-width focus canvas', () =
   const focus = narrow.slice(focusIdx, focusIdx + 2);
   assert.equal(focus.length, 2);
   assert.ok(plain(focus[0] ?? '').includes('Parent Plan title'));
-  assert.ok(plain(focus[1] ?? '').includes('Task description'));
+  assert.ok(
+    plain(focus[1] ?? '').includes('responsive'),
+    'the task text continues on line 2',
+  );
   // Where it fits, it is whole: at 160 the selection loses nothing.
   assert.ok(
     wide.slice(0, 3).some((line) => plain(line ?? '').includes('without repeating')),
@@ -671,7 +674,9 @@ test('preserves width and essential deck structure through responsive collapse',
     );
     const whole = plain(band.join(' ')).includes('implementation');
     if (width >= 79) assert.ok(whole, `title whole at ${width}`);
-    const expectModel = width === 160 || width === 100 || width === 59;
+    // Under the identity law the model rides line 1 only when the subject
+    // is unaffected — here, only at 160.
+    const expectModel = width === 160;
     assert.equal(lines.join('\n').includes('GPT-5.6 Sol'), expectModel, String(width));
   }
 });
@@ -1664,7 +1669,7 @@ test('the engine cluster rides line 1 right and the machine tail line 2 right �
   assert.equal(lines.join('\n').includes('unfocus openspec'), false);
 });
 
-test('a long subject wraps before the engine cluster yields below the model; the tail keeps line 2', () => {
+test('a long subject keeps its own wrap and the cluster yields; the tail keeps line 2', () => {
   const state = titleFixture({
     title: {
       ...IDLE_TITLE,
@@ -1678,7 +1683,11 @@ test('a long subject wraps before the engine cluster yields below the model; the
     git: { staged: 0, modified: 0, untracked: 0, conflicts: 0 },
   });
   const lines = renderHeaderDeck(state, 100, plainTheme as never).map(plain);
-  assert.ok((lines[0] ?? '').includes('GPT-5.6 Sol'), 'the model never leaves line 1');
+  assert.equal(
+    (lines[0] ?? '').includes('GPT-5.6 Sol'),
+    false,
+    'the cluster yields rather than re-wrapping the subject',
+  );
   assert.ok(
     lines.slice(1).some((line) => line.includes('engine cluster')),
     'the subject wraps onto a continuation line, never truncates',
@@ -1703,4 +1712,21 @@ test('the fleet section opens with a dotted rule and a dim label, closed by no r
     true,
     'rows are last; the editor rule closes',
   );
+});
+
+test('the cluster renders only when the subject is identical with and without it', () => {
+  // Scout hole 1: a lone long word beside the cluster would be cut by the
+  // row fit — the cluster yields, the word survives whole.
+  const lone = titleFixture({ title: { ...IDLE_TITLE, subject: 'x'.repeat(40) } });
+  const [line] = renderHeaderDeck(lone, 50, plainTheme as never).map(plain);
+  assert.equal(line?.includes('…'), false, 'the lone word is never cut for chrome');
+  assert.ok((line ?? '').includes('x'.repeat(40)));
+  assert.equal((line ?? '').includes('GPT-5.6 Sol'), false, 'the cluster yields');
+  // Scout hole 2: a short subject that fits on one line alone stays single —
+  // the cluster yields rather than wrapping it.
+  const short = titleFixture({ title: { ...IDLE_TITLE, subject: 'alpha beta gamma' } });
+  const lines = renderHeaderDeck(short, 34, plainTheme as never).map(plain);
+  assert.equal(lines.length, 3, 'one subject line');
+  assert.ok((lines[0] ?? '').includes('alpha beta gamma'));
+  assert.equal((lines[0] ?? '').includes('GPT-5.6 Sol'), false, 'the cluster yields');
 });

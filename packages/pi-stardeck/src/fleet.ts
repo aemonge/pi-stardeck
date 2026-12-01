@@ -123,13 +123,13 @@ function activityCounts(source: Record<string, unknown>, row: FleetRow): void {
 
 /** A workflow lane's display name is `key · <goal> (agent)` or `key (agent)`;
  * the goal is prompt text and never renders, so the agent is all we keep. */
-function childAgent(name: unknown): string {
-  if (typeof name !== 'string') return 'subagent';
+function childAgent(name: unknown): string | undefined {
+  if (typeof name !== 'string') return undefined;
   // Extract before bounding: a long goal can push `(agent)` past the cap.
   const parenthesized = /\(([^()]+)\)\s*$/u.exec(name);
-  if (parenthesized?.[1]) return label(parenthesized[1]) ?? 'subagent';
+  if (parenthesized?.[1]) return label(parenthesized[1]) ?? undefined;
   const key = /^([^·(]+)/u.exec(name);
-  return label(key?.[1]) ?? label(name) ?? 'subagent';
+  return label(key?.[1]) ?? label(name) ?? undefined;
 }
 
 /** A lane row. Its `activity` is a display string (`tool <name>`,
@@ -143,11 +143,10 @@ function childRow(child: Record<string, unknown>): FleetRow | undefined {
     child.state === 'planned' ||
     (child.state === 'paused' && attention);
   if (!live) return undefined;
-  const row: FleetRow = {
-    agent: childAgent(child.name),
-    async: true,
-    attention,
-  };
+  const agent = childAgent(child.name);
+  // An anonymous lane never renders — its name is not the deck's to invent.
+  if (!agent) return undefined;
+  const row: FleetRow = { agent, async: true, attention };
   const toolClass = activity.startsWith('tool ')
     ? fleetToolClass(activity.slice(5))
     : undefined;
@@ -228,11 +227,9 @@ export function parseFleetProgress(progress: unknown): FleetRow[] {
   for (const entry of progress) {
     if (!isRecord(entry)) continue;
     if (entry.status !== 'running' && entry.status !== 'pending') continue;
-    const row: FleetRow = {
-      agent: label(entry.agent) ?? 'subagent',
-      async: false,
-      attention: false,
-    };
+    const agent = label(entry.agent);
+    if (!agent) continue;
+    const row: FleetRow = { agent, async: false, attention: false };
     const recentTools = Array.isArray(entry.recentTools) ? entry.recentTools : [];
     // The tool in flight names the class; `recentTools` grows only at each
     // tool's end, so it is the fallback during a first long call.

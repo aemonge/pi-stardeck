@@ -270,3 +270,38 @@ showed nothing while pi-subagents reported `4/4 running`.
 - Reviewer lane (round 3): layout verdict OK; stale strings corrected.
 - Pre-existing, not ours: 18 `as unknown as` casts in the imported pi-vim
   fork (pi-lens advisories; the repo's own lint gate could not run here).
+
+## Round 6 (Human, 2026-12-01): rows that outlived their runs; identity law for the cluster
+
+- Finding (Human): two rows stayed on screen — `scout 74.0K` and an anonymous
+  `subagent` — while pi-subagents reported no active runs and no fleet.
+  Cause: the lease armed only on a *timed-out* read, so a run that ended
+  without a final event left its last snapshot on screen indefinitely; and
+  `childRow` still fell back to `subagent` for a lane without a name.
+- Final: fixed — rows on screen carry a lease: 30 s after the last successful
+  read the feed re-reads; a re-read that fails or times out clears the rows
+  (`stale` condition in `/pi-status`). Anonymous lanes never render (snapshot
+  children and foreground rows alike) — `anonymous lanes never render …`
+  RED→GREEN; suite 163/163; lease smoke: silent pi-subagents → re-read →
+  cleared.
+- Finding (scout lane): two holes in the cluster yield law — a lone 40-char
+  word at width 50 was cut by the row fit while the cluster stayed, and a
+  short subject wrapped at 34–35 when it fit on one line alone.
+- Final: fixed — the cluster renders only when the subject is identical with
+  and without it (same lines, same text, line 1 uncut) — `the cluster renders
+  only when the subject is identical …` RED→GREEN; the wrap and
+  responsive-collapse tests restated to the law (the model rides line 1 only
+  when the subject is unaffected — with the 118-char fixture subject, only at
+  160); suite 163/163.
+- Ruling: the identity law replaces "stays single / never truncates" — one
+  sentence, monotonic in width, and the subject never pays for chrome in any
+  way. Cost if wrong: the model tile is rarer on narrow terminals.
+- Deferred (minor, reviewer lane, 14 items — all deletions, pre-existing dead
+  code exposed by the Work-tile and aim-chip retirement): `OPEN_SPEC_ICON`,
+  `deckWorkSegments`, `formatDeckWorkLabel`, `DECK_TITLE_TARGET_MAX`,
+  `parseTitleWork` readers, `HeaderDeckModeRail`, unread
+  `contextTokens`/`contextWindow`/`lsp`/`mode` fields and the `vimMode`
+  subscription that feeds them, `ContextHeaderModeRail`, exports with no
+  external reader, `semanticColor`, `trailingBare`, publisher fields parsed
+  but never read, `approvalRequired` always false, `parseTitleActivity`.
+  Proposed as its own cleanup Step.
