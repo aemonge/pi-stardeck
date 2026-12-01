@@ -195,3 +195,17 @@ showed nothing while pi-subagents reported `4/4 running`.
   `session_shutdown` (reviewer child).
 - Not ours: Pi core's `⠼ Working (33s)` line; pi-subagents' own widget and
   FleetView until the Human sets the three settings keys.
+
+## Validation round 3 (Human, 2026-12-01): phantom `+1`, closing rule
+
+- Finding: `+1` with two lanes live — the fleet DTO lists more candidates
+  than the lanes (a control's child, or an entry named by a mode); and the
+  section closed with its own dotted rule where the Human wants Pi's solid
+  editor rule to close it ("should be").
+- Final: fixed — fleet entries collapse to one row per agent and skip the
+  same fallback names the snapshot law skips — `one row per agent …`
+  RED→GREEN, suite 163/163.
+- Final: fixed — the section opens with one dotted rule and the editor rule
+  closes it — deck test restated, smoke updated.
+- Note: class and counts still depend on the snapshot having loaded a
+  lane's steps; names and tokens are guaranteed by the DTO.

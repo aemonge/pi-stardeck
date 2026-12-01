@@ -271,6 +271,44 @@ test('rows take their names from the fleet DTO and their activity from the snaps
   ]);
 });
 
+test('one row per agent: duplicate and fallback-named fleet entries never count', () => {
+  const reply = {
+    success: true,
+    data: {
+      fleet: {
+        version: 1,
+        entries: [
+          {
+            key: 'f1',
+            agent: 'scout',
+            role: 'task-1',
+            startedAt: 1,
+            tokens: { total: 100 },
+          },
+          {
+            key: 'f2',
+            agent: 'reviewer',
+            role: 'task-2',
+            startedAt: 2,
+            tokens: { total: 200 },
+          },
+          { key: 'f3', agent: 'scout', startedAt: 3, tokens: { total: 300 } },
+          { key: 'f4', agent: 'parallel', startedAt: 4, tokens: { total: 400 } },
+          { key: 'f5', agent: 'single', startedAt: 5, tokens: { total: 500 } },
+        ],
+      },
+      asyncSnapshot: { runs: [] },
+    },
+  };
+  const rows = fleetRowsFromStatusReply(reply);
+  assert.deepEqual(
+    rows.map(({ agent }) => agent),
+    ['scout', 'reviewer'],
+  );
+  const text = plain(renderFleetRows(rows, 120, plainTheme as never).join('\n'));
+  assert.equal(text.includes('+'), false, 'no phantom overflow');
+});
+
 test('without the fleet capability the snapshot rows stand alone', () => {
   const reply = {
     success: true,

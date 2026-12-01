@@ -699,15 +699,15 @@ export function renderHeaderDeck(
   // row / and — when the extra band is on — a second dim seam over the
   // machine tail and engine cluster.
   // fleet-rows: the live fleet sits BELOW the identity row (Human verdict
-  // 2026-12-01) — identity stays anchored under the subject, and the fleet
-  // grows toward the prompt between two dotted rules; a deck without a
-  // fleet keeps exactly one rule.
+  // 2026-12-01) — identity stays anchored under the subject, the fleet
+  // opens with its own dotted rule, and Pi's solid editor rule closes it;
+  // a deck without a fleet keeps exactly one rule.
   const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
   const rows: string[] = [
     ...titleRows,
     dottedRule,
     identityLine,
-    ...(fleetLines.length > 0 ? [dottedRule, ...fleetLines, dottedRule] : []),
+    ...(fleetLines.length > 0 ? [dottedRule, ...fleetLines] : []),
   ];
   if (state.extraInfo) {
     const engineRight = modelGroupLeft(state, theme);

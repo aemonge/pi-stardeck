@@ -1814,8 +1814,10 @@ test('fleet rows sit below the identity row, between two dotted rules', () => {
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
   const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
   // Human verdict 2026-12-01: identity stays anchored under the subject; the
-  // fleet section follows it between its own two dotted rules.
-  assert.equal(rules.length, 3);
+  // fleet section follows under its own dotted rule, and Pi's solid editor
+  // rule — not a second dotted rule — closes it.
+  assert.equal(rules.length, 2);
+  assert.doesNotMatch(lines[rules[1]! + 3] ?? '', /^┈+$/u);
   assert.equal(lines[rules[0]! + 1]?.startsWith('\u{F07B} '), true);
   assert.ok(lines[rules[1]! + 1]?.includes('󰚩 scout'));
   assert.ok(lines[rules[1]! + 2]?.includes('[󰱱 needs you]'));

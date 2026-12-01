@@ -265,7 +265,11 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
   for (const entry of fleet) {
     if (!isRecord(entry)) continue;
     const agent = label(entry.agent);
-    if (!agent || agent === 'workflow') continue;
+    // One row per agent: the DTO can list a lane as both a job and a
+    // control's child, and controls without an agent fall back to a mode
+    // name; neither is a row.
+    if (!agent || FALLBACK_LABELS.has(agent)) continue;
+    if (rows.some((known) => known.agent === agent)) continue;
     const live = snapshotRows.find((row) => row.agent === agent);
     const tokens = isRecord(entry.tokens) ? count(entry.tokens.total) : undefined;
     rows.push({
