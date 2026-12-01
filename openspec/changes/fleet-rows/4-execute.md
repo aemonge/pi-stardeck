@@ -1,0 +1,83 @@
+# Execute
+
+> Spec: fleet-rows · state legend: [ ] open · [x] done · ~ skipped
+
+## Slice 1 — fleet.ts: types, parsers, renderer (TDD)
+
+- [x] `npm run check:baseline` passes on the untouched tree (repo gate
+      before any source mutation) — current source integrity PASS (90
+      files), original import record PASS (87 files).
+- [x] `test/fleet.test.ts` written first; watched RED:
+      `ERR_MODULE_NOT_FOUND …/src/fleet.ts`, 1 fail.
+- [x] `src/fleet.ts` GREEN for every fleet test (16/16); full stardeck
+      suite 137 → 155, 0 fail.
+
+## Slice 2 — deck: the section between the rules (TDD)
+
+- [x] `test/deck.test.ts` gained the section test and the no-fleet lockstep
+      test; watched RED: `actual: 1, expected: 2` dotted rules.
+- [x] `src/deck.ts` GREEN; full stardeck suite 155/155.
+
+## Slice 3 — feed wiring in index.ts
+
+- [x] `ping`/`ready` → advertised event names → coalesced `status`;
+      foreground `tool_execution_update`/`_end`; session reset and disposal.
+- [x] Exercised through the real package entry with a fake Pi event bus and a
+      fake pi-subagents answering `ping`/`status`: no rows before the
+      snapshot; `ping` then exactly one coalesced `status`; the deck renders
+      `󰚩 scout  async … 󰈢 grepping … turn 2 › 4 tools` between two dotted
+      rules; a `subagent` `tool_execution_update` adds a foreground row with
+      no prompt text and `_end` clears it; with no pi-subagents the ping
+      times out quietly — zero status reads, one rule, deck unchanged.
+- ~ `check:composition` needs `tsx` (`ENOTCACHED`); the package entry
+      imports clean under `node --experimental-strip-types` instead.
+
+## Slice 4 — gates and record
+
+- [x] Formatter: `prettier 3.9.6 --check` on the five touched files — clean.
+- [x] Types: `tsc 5.9.3 --noEmit -p packages/pi-stardeck/tsconfig.json` —
+      exit 0 (strict, NodeNext, `test/**` included).
+- ~ `eslint`, `biome`, root `tsc`, `check:composition` — host-side (see
+      ledger).
+- [x] `node scripts/check-baseline.mjs --write` (92 files), then
+      `check:baseline` PASS for both manifests.
+- [x] One Step commit containing only declared source, tests, the current
+      baseline manifest, and this change's artifacts.
+
+## Ledger
+
+- Setup: baseline manifest PASS (90 files); stardeck suite 137/137 on the
+  untouched tree, run via `node --test --experimental-strip-types` with a
+  gitignored `node_modules/` of symlinks into another installed Pi package
+  (`@earendil-works/pi-tui`, `pi-coding-agent`, `pi-ai` 0.84.2 — pinned
+  0.84.4; `@types/node` 24.13.3; `typescript` 5.9.3 and `prettier` 3.9.6 —
+  both exactly the pinned versions).
+- Ruling: the executing skill's `.superpowers/sdd` ledger is not gitignored
+  here and the house record is the OpenSpec change — this file is the
+  ledger. Cost if wrong: none to the product; a reviewer expecting an SDD
+  ledger looks in the wrong place.
+- Ruling: feed wiring stays in `index.ts` in the file's closure pattern; the
+  pure parts are unit-tested and the wiring was exercised end-to-end with a
+  fake bus (Slice 3) rather than unit-tested. Cost if wrong: a feed bug
+  surfaces only live.
+- Ruling: `npm ci --offline` refused (`ENOTCACHED undici-types@7.18.2`);
+  no network install was run. Cost if wrong: `eslint`/`biome` findings reach
+  the host-side gate.
+- Ruling: the first deck test failed on a look-alike glyph — the expected
+  literal was U+F0D3B while `deck.ts` draws U+F07B. The test was fixed to
+  name the code point (`\u{F07B}`); the code was right. Cost if wrong: none.
+- Ruling: the first smoke run rendered the warning widget, not the deck
+  (the harness kept the last `setWidget` component). Harness fixed; the
+  feed was right. Cost if wrong: none.
+- Note: root `tsc --noEmit` against the symlinked `pi-coding-agent` 0.84.2
+  fails on untouched `src/pi-status.ts:270` (`session_compact_failed` is a
+  0.84.4 event) — a version artifact of the sandbox, not this change.
+- Pre-existing: `check:openspec` fails on `simplify-deck-band`
+  (`post-delivery` still `ready`) before this change; this change adds a
+  second incomplete change until its own `post-delivery` artifact exists.
+- Deferred (minor): `galacticaContextHeader` cyclomatic complexity 51 → 76;
+  extracting the feed into a factory would make it unit-testable.
+- Deferred (minor): workflow children render as one row per top-level run,
+  not one per lane.
+- Not committed: `fleet-preview.sh` (repo root) is the throwaway preview
+  spike; delete it or move it into this change as a showcase.

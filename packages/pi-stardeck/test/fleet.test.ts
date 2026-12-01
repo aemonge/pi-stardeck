@@ -1,0 +1,308 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { visibleWidth } from '@earendil-works/pi-tui';
+
+import {
+  FLEET_ROW_CAP,
+  fleetRowsFromStatusReply,
+  fleetToolClass,
+  parseFleetProgress,
+  parseFleetSnapshot,
+  renderFleetRows,
+  type FleetRow,
+} from '../src/fleet.ts';
+
+const plainTheme = {
+  fg: (_color: string, text: string) => text,
+  bold: (text: string) => text,
+};
+
+function plain(text: string): string {
+  return text.replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, '');
+}
+
+function row(overrides: Partial<FleetRow> = {}): FleetRow {
+  return { agent: 'scout', async: true, attention: false, ...overrides };
+}
+
+function snapshot(runs: unknown[]): unknown {
+  return { kind: 'async-status-snapshot', version: 1, runs };
+}
+
+// --- tool-name → class ------------------------------------------------------
+
+test('maps Pi tool names to the deck activity classes', () => {
+  assert.equal(fleetToolClass('read'), 'reading');
+  assert.equal(fleetToolClass('ls'), 'reading');
+  assert.equal(fleetToolClass('grep'), 'grepping');
+  assert.equal(fleetToolClass('ast_grep_search'), 'grepping');
+  assert.equal(fleetToolClass('bash'), 'bash');
+  assert.equal(fleetToolClass('edit'), 'editing');
+  assert.equal(fleetToolClass('write'), 'editing');
+});
+
+test('unknown and MCP tool names map to no class', () => {
+  assert.equal(fleetToolClass('subagent'), undefined);
+  assert.equal(fleetToolClass('mcp__chrome_devtools__click'), undefined);
+  assert.equal(fleetToolClass(undefined), undefined);
+  assert.equal(fleetToolClass(''), undefined);
+});
+
+// --- asyncSnapshot.runs[] → rows -------------------------------------------
+
+test('running and queued runs become rows; terminal states do not', () => {
+  const rows = parseFleetSnapshot(
+    snapshot([
+      { id: 'run-1', label: 'scout', state: 'running' },
+      { id: 'run-2', label: 'reviewer', state: 'queued' },
+      { id: 'run-3', label: 'a', state: 'complete' },
+      { id: 'run-4', label: 'b', state: 'failed' },
+      { id: 'run-5', label: 'c', state: 'stopped' },
+      { id: 'run-6', label: 'd', state: 'partial' },
+      { id: 'run-7', label: 'e', state: 'paused' },
+    ]),
+  );
+  assert.deepEqual(
+    rows.map(({ agent }) => agent),
+    ['scout', 'reviewer'],
+  );
+  assert.ok(rows.every(({ async }) => async));
+});
+
+test('a run row carries only agent, flags, class, and counts — never ids, goals, or times', () => {
+  const rows = parseFleetSnapshot(
+    snapshot([
+      {
+        id: 'run-secret',
+        kind: 'subagent',
+        label: 'scout',
+        goal: 'PROMPT MUST NOT LEAK',
+        state: 'running',
+        startedAt: 1_700_000_000_000,
+        updatedAt: 1_700_000_001_000,
+        activity: {
+          state: 'active',
+          currentTool: 'grep',
+          lastActivityAt: 1_700_000_000_500,
+          currentToolStartedAt: 1_700_000_000_600,
+          turnCount: 2,
+          toolCount: 4,
+        },
+      },
+    ]),
+  );
+  assert.deepEqual(rows, [
+    {
+      agent: 'scout',
+      async: true,
+      attention: false,
+      toolClass: 'grepping',
+      turnCount: 2,
+      toolCount: 4,
+    },
+  ]);
+});
+
+test('needs_attention marks the row; tokens ride only when reported', () => {
+  const rows = parseFleetSnapshot(
+    snapshot([
+      {
+        label: 'reviewer',
+        state: 'running',
+        tokens: 12_400,
+        activity: { state: 'needs_attention' },
+      },
+      { label: 'worker', state: 'running', activity: { state: 'active' } },
+    ]),
+  );
+  assert.deepEqual(rows, [
+    {
+      agent: 'reviewer',
+      async: true,
+      attention: true,
+      tokens: 12_400,
+    },
+    { agent: 'worker', async: true, attention: false },
+  ]);
+});
+
+test('run labels are bounded and stripped of ANSI and control characters', () => {
+  const rows = parseFleetSnapshot(
+    snapshot([
+      {
+        label: `\u001b[31m\u0007scout\u001b[0m ${'x'.repeat(200)}`,
+        state: 'running',
+      },
+      { state: 'running' },
+      'not a run',
+    ]),
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]?.agent.startsWith('scout x'), true);
+  assert.ok((rows[0]?.agent.length ?? 0) <= 48);
+  assert.equal(rows[1]?.agent, 'subagent');
+});
+
+test('a malformed snapshot yields no rows', () => {
+  assert.deepEqual(parseFleetSnapshot(undefined), []);
+  assert.deepEqual(parseFleetSnapshot({ runs: 'nope' }), []);
+  assert.deepEqual(parseFleetSnapshot({ runs: [{ state: 'running' }, 7] }), [
+    { agent: 'subagent', async: true, attention: false },
+  ]);
+});
+
+// --- foreground details.progress[] → rows ----------------------------------
+
+test('foreground progress rows keep agent, status, class, and counts only', () => {
+  const rows = parseFleetProgress([
+    {
+      index: 0,
+      agent: 'reviewer',
+      status: 'running',
+      task: 'TOP SECRET PROMPT',
+      recentTools: [
+        { tool: 'read', args: '/etc/passwd' },
+        { tool: 'edit', args: 'x' },
+      ],
+      recentOutput: ['child output must not leak'],
+      recentOutputLines: ['nor this'],
+      currentToolArgs: 'nor this',
+      toolCount: 7,
+      tokens: 3_100,
+      durationMs: 41_000,
+    },
+    { index: 1, agent: 'scout', status: 'pending' },
+    { index: 2, agent: 'done-one', status: 'completed' },
+    { index: 3, agent: 'failed-one', status: 'failed' },
+  ]);
+  assert.deepEqual(rows, [
+    {
+      agent: 'reviewer',
+      async: false,
+      attention: false,
+      toolClass: 'editing',
+      toolCount: 7,
+      tokens: 3_100,
+    },
+    { agent: 'scout', async: false, attention: false },
+  ]);
+});
+
+test('foreground rows never surface a prompt, arguments, or output', () => {
+  const rows = parseFleetProgress([
+    {
+      agent: 'reviewer',
+      status: 'running',
+      task: 'TOP SECRET PROMPT',
+      recentTools: [{ tool: 'bash', args: 'rm -rf /' }],
+      recentOutput: ['leak'],
+      toolCount: 1,
+    },
+  ]);
+  const text = plain(renderFleetRows(rows, 120, plainTheme as never).join('\n'));
+  assert.equal(text.includes('TOP SECRET'), false);
+  assert.equal(text.includes('rm -rf'), false);
+  assert.equal(text.includes('leak'), false);
+  assert.equal(text.includes('reviewer'), true);
+});
+
+// --- status reply → rows ----------------------------------------------------
+
+test('a failed, snapshot-less, or malformed status reply clears the rows', () => {
+  assert.deepEqual(
+    fleetRowsFromStatusReply({
+      version: 1,
+      requestId: 'r',
+      success: false,
+      error: { code: 'x', message: 'y' },
+    }),
+    [],
+  );
+  assert.deepEqual(
+    fleetRowsFromStatusReply({
+      version: 1,
+      requestId: 'r',
+      success: true,
+      data: { text: 'idle' },
+    }),
+    [],
+  );
+  assert.deepEqual(
+    fleetRowsFromStatusReply({
+      success: true,
+      data: { asyncSnapshot: { runs: [{ label: 'scout', state: 'running' }] } },
+    }),
+    [{ agent: 'scout', async: true, attention: false }],
+  );
+  assert.deepEqual(fleetRowsFromStatusReply('nope'), []);
+});
+
+// --- renderer ---------------------------------------------------------------
+
+test('no rows render no lines', () => {
+  assert.deepEqual(renderFleetRows([], 120, plainTheme as never), []);
+  assert.deepEqual(renderFleetRows([row()], 0, plainTheme as never), []);
+});
+
+test('wide frames cap the rows and carry the overflow on the last row', () => {
+  const rows = ['scout', 'reviewer', 'worker', 'oracle'].map((agent) => row({ agent }));
+  const lines = renderFleetRows(rows, 120, plainTheme as never).map(plain);
+  assert.equal(lines.length, FLEET_ROW_CAP);
+  assert.ok(lines[0]?.includes('scout'));
+  assert.ok(lines[1]?.includes('reviewer'));
+  assert.equal(lines.join('\n').includes('worker'), false);
+  assert.ok(lines.at(-1)?.endsWith(`+${rows.length - FLEET_ROW_CAP}`));
+  for (const line of lines) assert.ok(visibleWidth(line) <= 120);
+});
+
+test('a wide row shows the class column and a right-aligned trail', () => {
+  const [line] = renderFleetRows(
+    [row({ toolClass: 'grepping', turnCount: 2, toolCount: 4, tokens: 3_100 })],
+    120,
+    plainTheme as never,
+  ).map(plain);
+  assert.match(
+    line ?? '',
+    /^󰚩 scout {2}async {2,}󰈢 grepping {2,}turn 2 › 4 tools › 󰆆 3\.1K$/u,
+  );
+});
+
+test('attention rides the agent name in the deck bracket shape', () => {
+  const [line] = renderFleetRows(
+    [row({ agent: 'reviewer', async: false, attention: true, toolClass: 'bash' })],
+    120,
+    plainTheme as never,
+  ).map(plain);
+  assert.ok(line?.includes('[󰱱 needs you]'));
+  assert.ok(line?.includes('󰄠 bash'));
+  assert.equal(line?.includes('async'), false);
+});
+
+test('narrow frames compact to one line of names with the overflow', () => {
+  const rows = ['scout', 'reviewer', 'worker'].map((agent) => row({ agent }));
+  const lines = renderFleetRows(rows, 72, plainTheme as never).map(plain);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0], '󰚩 scout › 󰚩 reviewer › +1');
+  assert.equal(
+    renderFleetRows([row()], 72, plainTheme as never).map(plain)[0],
+    '󰚩 scout',
+  );
+});
+
+test('a narrow wide-frame row drops the trail before the agent and stays within width', () => {
+  const [line] = renderFleetRows(
+    [
+      row({
+        agent: 'a-very-long-agent-name-that-eats-the-row',
+        toolClass: 'editing',
+        turnCount: 12,
+        toolCount: 345,
+        tokens: 1_234_567,
+      }),
+    ],
+    80,
+    plainTheme as never,
+  ).map(plain);
+  assert.ok(line?.includes('a-very-long-agent-name-that-eats-the-row'));
+  assert.ok(visibleWidth(line ?? '') <= 80);
+});

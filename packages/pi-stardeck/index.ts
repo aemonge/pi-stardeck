@@ -54,10 +54,29 @@ import {
   renderWarningLine,
   type HeaderDeckState,
 } from './src/deck.ts';
+import {
+  fleetRowsFromStatusReply,
+  parseFleetProgress,
+  type FleetRow,
+} from './src/fleet.ts';
 
 const WIDGET_KEY = 'galactica.work-identity';
 const WIDGET_KEY_WARNING = 'galactica.deck-warning';
 const PI_STATUS_SOURCE_CHANNEL = 'pi-stardeck:status-source/v1';
+// pi-subagents in-process RPC (its docs/extension-api.md). The feed speaks
+// only this contract; nothing else about pi-subagents is assumed.
+const SUBAGENTS_RPC_READY = 'subagents:rpc:v1:ready';
+const SUBAGENTS_RPC_REQUEST = 'subagents:rpc:v1:request';
+const SUBAGENTS_RPC_REPLY_PREFIX = 'subagents:rpc:v1:reply:';
+const FLEET_EVENT_KEYS = [
+  'jobsChanged',
+  'asyncStarted',
+  'asyncComplete',
+  'childStatus',
+  'processTerminal',
+] as const;
+const FLEET_STATUS_COALESCE_MS = 250;
+const FLEET_RPC_TIMEOUT_MS = 1_000;
 const EMPTY_GIT: GitStatusSummary = {
   staged: 0,
   modified: 0,
@@ -167,6 +186,124 @@ export default function galacticaContextHeader(
   // Extra-info band (simplify-deck-band): settings-defined default,
   // session toggle via /stardeck-extra. OFF is the daily view.
   let extraInfoVisible = false;
+  // Fleet rows (fleet-rows): async rows come from pi-subagents' status
+  // snapshot; foreground children from the `subagent` tool's live progress.
+  let fleetAsyncRows: FleetRow[] = [];
+  const fleetForeground = new Map<string, FleetRow[]>();
+  const fleetStops: Array<() => void> = [];
+  let fleetStatusTimer: ReturnType<typeof setTimeout> | undefined;
+  let fleetStatusInFlight = false;
+  let fleetStatusQueued = false;
+  let fleetEventsSubscribed = false;
+  let fleetRequestId = 0;
+
+  const fleetRows = (): FleetRow[] => [
+    ...fleetAsyncRows,
+    ...[...fleetForeground.values()].flat(),
+  ];
+
+  // One RPC round trip: listen for the reply first, emit the request, give
+  // up quietly after FLEET_RPC_TIMEOUT_MS (no pi-subagents, or none
+  // listening) so nothing ever waits on a reply that cannot come.
+  const fleetRpc = (
+    method: 'ping' | 'status',
+    onReply: (reply: unknown) => void,
+  ): void => {
+    const generation = sessionGeneration;
+    const replyEvent = `${SUBAGENTS_RPC_REPLY_PREFIX}stardeck-fleet-${++fleetRequestId}`;
+    let stop = () => {};
+    const finish = () => {
+      clearTimeout(timer);
+      stop();
+      const index = fleetStops.indexOf(finish);
+      if (index >= 0) fleetStops.splice(index, 1);
+    };
+    stop = pi.events.on(replyEvent, (raw) => {
+      finish();
+      if (generation === sessionGeneration) onReply(raw);
+    });
+    const timer = setTimeout(finish, FLEET_RPC_TIMEOUT_MS);
+    fleetStops.push(finish);
+    pi.events.emit(SUBAGENTS_RPC_REQUEST, {
+      version: 1,
+      requestId: replyEvent.slice(SUBAGENTS_RPC_REPLY_PREFIX.length),
+      method,
+      params: {},
+    });
+  };
+
+  const requestFleetStatus = (): void => {
+    if (fleetStatusInFlight) {
+      fleetStatusQueued = true;
+      return;
+    }
+    fleetStatusInFlight = true;
+    const generation = sessionGeneration;
+    const settle = (rows: FleetRow[]) => {
+      if (generation !== sessionGeneration) return;
+      fleetAsyncRows = rows;
+      requestRender?.();
+      fleetStatusInFlight = false;
+      if (fleetStatusQueued) {
+        fleetStatusQueued = false;
+        scheduleFleetStatus();
+      }
+    };
+    // A reply without asyncSnapshot, a failed reply, or a timeout all
+    // clear the rows: stale never survives a gap.
+    const timeout = setTimeout(() => settle([]), FLEET_RPC_TIMEOUT_MS);
+    fleetStops.push(() => clearTimeout(timeout));
+    fleetRpc('status', (raw) => {
+      clearTimeout(timeout);
+      settle(fleetRowsFromStatusReply(raw));
+    });
+  };
+
+  const scheduleFleetStatus = (): void => {
+    if (fleetStatusTimer) return;
+    fleetStatusTimer = setTimeout(() => {
+      fleetStatusTimer = undefined;
+      requestFleetStatus();
+    }, FLEET_STATUS_COALESCE_MS);
+  };
+
+  const onFleetHandshake = (raw: unknown): void => {
+    if (
+      typeof raw !== 'object' ||
+      raw === null ||
+      !(raw as { success?: unknown }).success
+    ) {
+      return;
+    }
+    const data = (raw as { data?: { events?: unknown } }).data;
+    const events = data?.events;
+    if (typeof events !== 'object' || events === null) return;
+    if (!fleetEventsSubscribed) {
+      fleetEventsSubscribed = true;
+      for (const key of FLEET_EVENT_KEYS) {
+        const name = (events as Record<string, unknown>)[key];
+        if (typeof name !== 'string' || !name.startsWith('subagent:')) continue;
+        fleetStops.push(pi.events.on(name, scheduleFleetStatus));
+      }
+    }
+    scheduleFleetStatus();
+  };
+
+  const startFleetFeed = (): void => {
+    fleetStops.push(pi.events.on(SUBAGENTS_RPC_READY, onFleetHandshake));
+    fleetRpc('ping', onFleetHandshake);
+  };
+
+  const stopFleetFeed = (): void => {
+    for (const stop of fleetStops.splice(0)) stop();
+    if (fleetStatusTimer) clearTimeout(fleetStatusTimer);
+    fleetStatusTimer = undefined;
+    fleetStatusInFlight = false;
+    fleetStatusQueued = false;
+    fleetEventsSubscribed = false;
+    fleetAsyncRows = [];
+    fleetForeground.clear();
+  };
 
   // Durable default for the extra-info band: `stardeckExtraInfo` boolean
   // in pi-stardeck.json (project .pi/ wins over the agent directory).
@@ -419,6 +556,7 @@ export default function galacticaContextHeader(
         mcp: mcpCapability,
         mode: vimMode,
         extraInfo: extraInfoVisible,
+        ...(fleetRows().length > 0 ? { fleet: fleetRows() } : {}),
       };
     };
 
@@ -469,6 +607,7 @@ export default function galacticaContextHeader(
       ctx.ui.setWidget(WIDGET_KEY, undefined);
       ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
     };
+    startFleetFeed();
   });
 
   pi.on('model_select', () => {
@@ -482,7 +621,23 @@ export default function galacticaContextHeader(
     requestRender?.();
   });
 
+  pi.on('tool_execution_update', (event) => {
+    if (event.toolName !== 'subagent') return;
+    const partial = event.partialResult as { details?: unknown } | undefined;
+    const progress =
+      typeof partial?.details === 'object' && partial.details !== null
+        ? (partial.details as { progress?: unknown }).progress
+        : undefined;
+    const rows = parseFleetProgress(progress);
+    if (rows.length === 0 && !fleetForeground.has(event.toolCallId)) return;
+    fleetForeground.set(event.toolCallId, rows);
+    requestRender?.();
+  });
+
   pi.on('tool_execution_end', (event) => {
+    if (event.toolName === 'subagent' && fleetForeground.delete(event.toolCallId)) {
+      requestRender?.();
+    }
     if (shouldRefreshGitAfterTool(event.toolName, event.isError)) {
       void refreshGit();
     }
@@ -505,6 +660,7 @@ export default function galacticaContextHeader(
     latestResourceTelemetry = undefined;
     lastResourceSignature = '';
     gitRefreshQueued = false;
+    stopFleetFeed();
     clearWidget?.();
     clearWidget = undefined;
     clearFooter?.();

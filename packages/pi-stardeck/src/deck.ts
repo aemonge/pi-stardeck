@@ -12,6 +12,7 @@ import type {
 import type { ResourceTelemetry } from './process-resources.ts';
 import { formatDeckCountdown } from './gauge.ts';
 import { deckWorkSegments, OPEN_SPEC_ICON } from './title-state.ts';
+import { renderFleetRows, type FleetRow } from './fleet.ts';
 
 export interface HeaderDeckModeRail {
   plain: string;
@@ -40,6 +41,8 @@ export interface HeaderDeckState {
   lsp: LspCapability | null;
   mcp: McpCapability | null;
   mode: VimMode;
+  /** Live pi-subagents rows (fleet-rows); absent or empty adds no pixels. */
+  fleet?: FleetRow[];
 }
 
 const ANSI_ESCAPE = new RegExp(
@@ -695,7 +698,16 @@ export function renderHeaderDeck(
   // Post-verdict reshape: subject (chips leading) / dim seam / identity
   // row / and — when the extra band is on — a second dim seam over the
   // machine tail and engine cluster.
-  const rows: string[] = [...titleRows, dottedRule, identityLine];
+  // fleet-rows: the live fleet sits between the subject rule and the
+  // identity row; the identity row's rule doubles as the section's bottom
+  // border, so a deck without a fleet keeps exactly one rule.
+  const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
+  const rows: string[] = [
+    ...titleRows,
+    dottedRule,
+    ...(fleetLines.length > 0 ? [...fleetLines, dottedRule] : []),
+    identityLine,
+  ];
   if (state.extraInfo) {
     const engineRight = modelGroupLeft(state, theme);
     const machineTail = machineCornerNotices(

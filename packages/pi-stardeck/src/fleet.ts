@@ -1,0 +1,267 @@
+import type { Theme } from '@earendil-works/pi-coding-agent';
+import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
+
+/** Fleet rows (fleet-rows): live pi-subagents runs rendered inside the
+ * Header Deck. A row is the whole contract — it has no slot for ids, paths,
+ * prompts, tool arguments, or child output, so none can ever reach the deck. */
+export type FleetToolClass = 'reading' | 'grepping' | 'bash' | 'editing';
+
+export type FleetRow = {
+  agent: string;
+  /** Background (async) run; false for a foreground child. */
+  async: boolean;
+  /** The child asked for the Human (`needs_attention` / contact_supervisor). */
+  attention: boolean;
+  toolClass?: FleetToolClass;
+  turnCount?: number;
+  toolCount?: number;
+  tokens?: number;
+};
+
+/** Rows shown in a wide frame; the rest ride the last row as `+N`. */
+export const FLEET_ROW_CAP = 2;
+/** Below this width the rows compact to one line of names. */
+export const FLEET_COMPACT_WIDTH = 80;
+
+const AGENT_MAX = 40;
+const CLASS_COLUMN = 34;
+
+// Glyphs: the agent lead reuses the deck's model glyph; the class icons are
+// the deck's edit icon plus Human-swappable picks (fleet-preview.sh).
+const AGENT_ICON = '󰚩';
+const TOKENS_ICON = '󰆆';
+const ATTENTION_ICON = '󰱱';
+const CLASS_ICONS: Record<FleetToolClass, string> = {
+  reading: '󰗚',
+  grepping: '󰈢',
+  bash: '󰄠',
+  editing: '󰏫',
+};
+
+const TOOL_CLASSES: ReadonlyArray<readonly [FleetToolClass, readonly string[]]> = [
+  [
+    'reading',
+    [
+      'read',
+      'view',
+      'open',
+      'ls',
+      'find',
+      'glob',
+      'read_file',
+      'read_symbol',
+      'module_report',
+    ],
+  ],
+  ['grepping', ['grep', 'rg', 'search', 'ast_grep_search', 'symbol_search', 'query']],
+  ['bash', ['bash', 'shell', 'sh', 'exec', 'run', 'terminal']],
+  [
+    'editing',
+    [
+      'edit',
+      'write',
+      'apply_patch',
+      'ast_grep_replace',
+      'multi_edit',
+      'notebook_edit',
+      'create',
+    ],
+  ],
+];
+
+const ANSI_ESCAPE = new RegExp(
+  '\\u001b(?:\\][\\s\\S]*?(?:\\u0007|\\u001b\\\\)|\\[[0-?]*[ -/]*[@-~]|[@-_])',
+  'gu',
+);
+const CONTROL_CHARACTER = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f]', 'gu');
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function label(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const cleaned = value
+    .replace(ANSI_ESCAPE, '')
+    .replace(CONTROL_CHARACTER, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (!cleaned) return undefined;
+  return Array.from(cleaned).slice(0, AGENT_MAX).join('');
+}
+
+function count(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined;
+  }
+  return Math.trunc(value);
+}
+
+function lastRecord(values: readonly unknown[]): Record<string, unknown> | undefined {
+  for (let index = values.length - 1; index >= 0; index -= 1) {
+    const value = values[index];
+    if (isRecord(value)) return value;
+  }
+  return undefined;
+}
+
+/** Tool *name* → deck activity class. Arguments never enter this map. */
+export function fleetToolClass(toolName: unknown): FleetToolClass | undefined {
+  if (typeof toolName !== 'string') return undefined;
+  for (const [toolClass, names] of TOOL_CLASSES) {
+    if (names.includes(toolName)) return toolClass;
+  }
+  return undefined;
+}
+
+function activityCounts(source: Record<string, unknown>, row: FleetRow): void {
+  const turnCount = count(source.turnCount);
+  if (turnCount !== undefined) row.turnCount = turnCount;
+  const toolCount = count(source.toolCount);
+  if (toolCount !== undefined) row.toolCount = toolCount;
+}
+
+/** `asyncSnapshot.runs[]` → rows. Only `queued`/`running` roots are live;
+ * workflow children are not rendered in this slice. */
+export function parseFleetSnapshot(snapshot: unknown): FleetRow[] {
+  if (!isRecord(snapshot) || !Array.isArray(snapshot.runs)) return [];
+  const rows: FleetRow[] = [];
+  for (const run of snapshot.runs) {
+    if (!isRecord(run)) continue;
+    if (run.state !== 'running' && run.state !== 'queued') continue;
+    const activity = isRecord(run.activity) ? run.activity : {};
+    const row: FleetRow = {
+      agent: label(run.label) ?? 'subagent',
+      async: true,
+      attention: activity.state === 'needs_attention',
+    };
+    const toolClass = fleetToolClass(activity.currentTool);
+    if (toolClass) row.toolClass = toolClass;
+    activityCounts(activity, row);
+    const tokens = count(run.tokens);
+    if (tokens !== undefined) row.tokens = tokens;
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Foreground `details.progress[]` → rows. Reads `agent`, `status`,
+ * `recentTools[].tool`, `toolCount`, `tokens` — never `task`, `recentOutput*`,
+ * or `currentToolArgs`. */
+export function parseFleetProgress(progress: unknown): FleetRow[] {
+  if (!Array.isArray(progress)) return [];
+  const rows: FleetRow[] = [];
+  for (const entry of progress) {
+    if (!isRecord(entry)) continue;
+    if (entry.status !== 'running' && entry.status !== 'pending') continue;
+    const row: FleetRow = {
+      agent: label(entry.agent) ?? 'subagent',
+      async: false,
+      attention: false,
+    };
+    const recentTools = Array.isArray(entry.recentTools) ? entry.recentTools : [];
+    const toolClass = fleetToolClass(lastRecord(recentTools)?.tool);
+    if (toolClass) row.toolClass = toolClass;
+    activityCounts(entry, row);
+    const tokens = count(entry.tokens);
+    if (tokens !== undefined) row.tokens = tokens;
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** An RPC `status` reply → rows. Anything but a successful reply carrying
+ * `data.asyncSnapshot` clears the rows — stale never survives a gap. */
+export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
+  if (!isRecord(reply) || reply.success !== true || !isRecord(reply.data)) {
+    return [];
+  }
+  return parseFleetSnapshot(reply.data.asyncSnapshot);
+}
+
+function color(theme: Theme, name: string, text: string, bold = false): string {
+  const content = bold ? theme.bold(text) : text;
+  return theme.fg(name as Parameters<Theme['fg']>[0], content);
+}
+
+function formatTokens(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(value);
+}
+
+function compactLine(
+  rows: readonly FleetRow[],
+  overflow: number,
+  width: number,
+  theme: Theme,
+): string {
+  const separator = ` ${color(theme, 'dim', '›')} `;
+  const names = rows.map(
+    (row) =>
+      `${color(theme, 'accent', AGENT_ICON)} ${color(theme, 'accent', row.agent, true)}`,
+  );
+  if (overflow > 0) names.push(color(theme, 'dim', `+${overflow}`));
+  return truncateToWidth(names.join(separator), width, '…');
+}
+
+function wideRow(row: FleetRow, overflow: number, width: number, theme: Theme): string {
+  let left = `${color(theme, 'accent', AGENT_ICON)} ${color(theme, 'accent', row.agent, true)}`;
+  if (row.async) left += `  ${color(theme, 'dim', 'async')}`;
+  if (row.attention) {
+    left += `  ${color(theme, 'warning', `[${ATTENTION_ICON} needs you]`)}`;
+  }
+  const classText = row.toolClass
+    ? `${color(theme, 'success', CLASS_ICONS[row.toolClass])} ${color(theme, 'muted', row.toolClass)}`
+    : '';
+  const withClass = classText
+    ? `${left}${' '.repeat(Math.max(2, CLASS_COLUMN - visibleWidth(left)))}${classText}`
+    : left;
+
+  // The trail yields from its front (turn, tools, tokens) before the class,
+  // and the class before the agent; `+N` is never dropped.
+  const separator = ` ${color(theme, 'dim', '›')} `;
+  const plus = overflow > 0 ? color(theme, 'dim', `+${overflow}`) : '';
+  const trailParts = [
+    row.turnCount !== undefined ? color(theme, 'text', `turn ${row.turnCount}`) : '',
+    row.toolCount !== undefined ? color(theme, 'text', `${row.toolCount} tools`) : '',
+    row.tokens !== undefined
+      ? `${color(theme, 'accent', TOKENS_ICON)} ${color(theme, 'text', formatTokens(row.tokens))}`
+      : '',
+  ].filter(Boolean);
+
+  const fit = (head: string, parts: string[]): string | undefined => {
+    let remaining = [...parts];
+    while (true) {
+      const right = [...remaining, plus].filter(Boolean).join(separator);
+      if (right === '') return truncateToWidth(head, width, '…');
+      if (visibleWidth(head) + 1 + visibleWidth(right) <= width) {
+        const fitted = truncateToWidth(head, width - visibleWidth(right) - 1, '…');
+        const gap = Math.max(1, width - visibleWidth(fitted) - visibleWidth(right));
+        return `${fitted}${' '.repeat(gap)}${right}`;
+      }
+      if (remaining.length === 0) return undefined;
+      remaining = remaining.slice(1);
+    }
+  };
+
+  return fit(withClass, trailParts) ?? fit(left, trailParts) ?? fit(left, []) ?? '';
+}
+
+/** Rows for the deck's fleet section: `[]` when nothing is live. */
+export function renderFleetRows(
+  rows: readonly FleetRow[],
+  width: number,
+  theme: Theme,
+): string[] {
+  const bounded = Math.max(0, Math.floor(width));
+  if (rows.length === 0 || bounded === 0) return [];
+  const shown = rows.slice(0, FLEET_ROW_CAP);
+  const overflow = rows.length - shown.length;
+  if (bounded < FLEET_COMPACT_WIDTH) {
+    return [compactLine(shown, overflow, bounded, theme)];
+  }
+  return shown.map((row, index) =>
+    wideRow(row, index === shown.length - 1 ? overflow : 0, bounded, theme),
+  );
+}

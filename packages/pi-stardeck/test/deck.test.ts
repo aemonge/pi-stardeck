@@ -1794,3 +1794,41 @@ test('a waiver matching no live notice text is inert', () => {
     '🔔 graphify · update recommended',
   ]);
 });
+
+// --- fleet-rows: the section between the rules --------------------------------
+
+test('fleet rows sit between two dotted rules above the identity row', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.fleet = [
+    {
+      agent: 'scout',
+      async: true,
+      attention: false,
+      toolClass: 'grepping',
+      turnCount: 2,
+      toolCount: 4,
+    },
+    { agent: 'reviewer', async: false, attention: true, toolClass: 'editing' },
+  ];
+
+  const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
+  const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
+  // One extra dotted rule: the fleet section's own bottom border.
+  assert.equal(rules.length, 2);
+  assert.ok(lines[rules[0]! + 1]?.includes('󰚩 scout'));
+  assert.ok(lines[rules[0]! + 2]?.includes('[󰱱 needs you]'));
+  assert.equal(lines[rules[1]! + 1]?.startsWith('\u{F07B} '), true);
+  // The fleet section renders in the OFF daily view too — it is a glance,
+  // not extra info.
+  assert.equal(state.extraInfo, false);
+});
+
+test('an empty or absent fleet leaves the deck byte-identical', () => {
+  const withEmpty = titleFixture({ title: IDLE_TITLE });
+  withEmpty.fleet = [];
+  const without = titleFixture({ title: IDLE_TITLE });
+  assert.deepEqual(
+    renderHeaderDeck(withEmpty, 120, plainTheme as never).map(plain),
+    renderHeaderDeck(without, 120, plainTheme as never).map(plain),
+  );
+});
