@@ -20,9 +20,15 @@ export const COCKPIT_COMPOSITION = [
 export default function piStardeck(pi: ExtensionAPI): void {
   registerPiStatus(pi);
   // The working line: Pi's own indicator, moved from the top border of the
-  // live editor (upstream pi-vim-editor) to the bottom border's left. Runs
-  // at session_start, after that extension registered its editor.
+  // live editor (upstream pi-vim-editor) to the bottom border's left. Wraps
+  // the factory upstream registers at session_start. Project-scope packages
+  // load before user-scope ones, so when this package is declared in a
+  // project's .pi/settings.json our hook runs before upstream's and finds
+  // nothing: resources_discover, after the whole session_start fan-out, is
+  // the second chance. Re-running never nests — it costs one more editor
+  // rebuild per session bind.
   pi.on('session_start', (_event, ctx) => installWorkingLine(ctx));
+  pi.on('resources_discover', (_event, ctx) => installWorkingLine(ctx));
   footerTelemetry(pi);
   galacticaStatus(pi);
   galacticaContextHeader(pi, {

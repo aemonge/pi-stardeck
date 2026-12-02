@@ -56,3 +56,13 @@ test('composition wires the footer telemetry channel end to end', async () => {
   assert.equal(composition?.entrypoint, EXPECTED_EXTENSION_ENTRYPOINTS[0]);
   assert.ok(composition?.eventChannels.includes('pi-stardeck:footer-telemetry/v1'));
 });
+
+test('the working line gets a second chance after the session_start fan-out', async () => {
+  const result = await inspectLocalPackage();
+  const { lifecycleEvents } = result.registrations[0];
+  assert.ok(lifecycleEvents.includes('session_start'));
+  assert.ok(
+    lifecycleEvents.includes('resources_discover'),
+    'project-scope packages load before pi-vim-editor',
+  );
+});

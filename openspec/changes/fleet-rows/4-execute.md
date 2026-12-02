@@ -467,3 +467,37 @@ re-verified against the code before deletion.
   `installWorkingLine` and the scroll case now tested.
 - Gates: working-line 8/8, tooling 32/32, stardeck 165/165, lint, tsc,
   composition PASS (1 extension, 5 commands, 0 tools).
+
+## Round 11 (Human, 2026-12-02): the working line after a hard reload — load order
+
+- Finding (three read-only lanes + the new session file): the "hard reload"
+  was a process restart (`2026-12-02T11-44-36-907Z`, `parentSession: null`),
+  not `/reload`; no extension error recorded. The takeover never ran: the
+  gitignored `.pi/settings.json` declares `".."`, and Pi 1.7.0 pushes
+  project-scope packages before user-scope ones, deduping local packages by
+  resolved path (first position wins) — so pi-stardeck loaded BEFORE
+  `npm:pi-vim-editor`, `installWorkingLine` found no factory and no-op'd,
+  upstream installed its raw editor: native `── ⠏ Working ──` on top, bare
+  `INSERT` below. Outside the directory the user-scope order (pi-stardeck
+  last) worked.
+- Ruling (Human: "do A"): the code grows the second chance, the config stays.
+  The package decorates another extension's editor, so it must not depend on
+  load order; the repo's identity is the user-level path install
+  (`pi install "$(pwd -P)"`, README.md, docs/development.md) and nothing asks
+  for `--local`.
+- Final: built — `src/index.ts` hooks `resources_discover` (fired after the
+  whole `session_start` fan-out, reason startup|reload; already typed in the
+  pinned 0.84.4) with the same `installWorkingLine(ctx)`. No logic change in
+  `src/working-line.ts`: a re-run builds on `upstream`, never nests. Tests:
+  wiring RED→GREEN (`test/local-load-probe.test.ts`: the composition
+  registers `resources_discover`); a flipped-order sequence test in
+  `test/working-line.test.ts` (green by construction — it pins that no
+  "already attempted" latch grows). Cost: in the normal order the wrap runs
+  twice — one extra editor rebuild per session bind (startup, reload,
+  new/resume/fork); `setCustomEditorComponent` restores text, handlers and
+  the indicator, so nothing is lost.
+- Open: Human live validation — restart Pi inside the repo (keep
+  `.pi/settings.json`, that is the repro): plain top rule while working,
+  `── ⠦ Working (Ns) ──…── INSERT ─` at the bottom; then `/reload` and
+  repeat. Optional hygiene, Human's call: `pi remove --local ..` (needs
+  `ALLOW PI CONFIG`).

@@ -188,3 +188,52 @@ test('installWorkingLine re-registers a factory that builds, tags, and patches t
   } as never;
   installWorkingLine(bare);
 });
+
+test('installWorkingLine wraps upstream even when it registers after our session_start ran', () => {
+  // Project-scope packages load before user-scope ones: declared in a
+  // project's .pi/settings.json, this package's session_start runs before
+  // pi-vim-editor's, so there is no factory to wrap yet.
+  let registered: unknown;
+  const ctx = {
+    ui: {
+      getEditorComponent: () => registered,
+      setEditorComponent: (factory: unknown) => {
+        registered = factory;
+      },
+    },
+  } as never;
+  installWorkingLine(ctx);
+  assert.equal(registered, undefined, 'nothing to wrap yet: no-op, no throw');
+  // Upstream's own session_start handler registers its factory; the second
+  // chance after the fan-out (resources_discover) is what wraps it.
+  const TAG = Symbol.for('pi-vim-editor.factory');
+  const upstream = () =>
+    fakeEditor([color(rule(40)), 'x', color(`${rule(30)} INSERT ${rule(2)}`)], {
+      renderInBorder: () => '⠦ Working (7s)',
+    });
+  Object.assign(upstream, { [TAG]: true });
+  registered = upstream;
+  installWorkingLine(ctx);
+  assert.equal(
+    (registered as { upstream?: unknown }).upstream,
+    upstream,
+    'the wrapper builds on upstream',
+  );
+  assert.equal(
+    (registered as Record<symbol, unknown>)[TAG],
+    true,
+    'upstream sees its own marker and skips on reload',
+  );
+  const editor = (
+    registered as (
+      tui: unknown,
+      theme: unknown,
+      kb: unknown,
+    ) => { render(width: number): string[] }
+  )(null, null, null);
+  assert.equal(
+    plain(editor.render(40)[0]),
+    rule(40),
+    'the top row is the plain base rule',
+  );
+});

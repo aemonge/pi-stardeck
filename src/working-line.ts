@@ -119,9 +119,11 @@ export function patchWorkingLine(editor: RenderedEditor): void {
 
 /** Capture the editor factory another extension registered (upstream
  * pi-vim-editor), re-register one that builds it and patches the instance.
- * Runs at session_start, after that extension's own registration; without a
- * registered factory (order flipped) it is a no-op. The wrapper keeps
- * upstream's own factory marker so its reload guard still sees itself. */
+ * Runs at session_start and again at resources_discover, after the whole
+ * session_start fan-out: project-scope packages load before user-scope ones,
+ * so upstream may register after the first run. Without a registered factory
+ * it is a no-op; re-running builds on upstream, never nests. The wrapper
+ * keeps upstream's own factory marker so its reload guard still sees itself. */
 export function installWorkingLine(ctx: ExtensionContext): void {
   // SAFETY: the editor-component accessors exist only on Pi 1.7.0's ctx.ui,
   // not on the pinned 0.84.x type; both members are optional and guarded.
