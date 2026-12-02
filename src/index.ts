@@ -5,6 +5,7 @@ import galacticaStatus from '../packages/status/index.js';
 import footerTelemetry from '../packages/footer/index.js';
 import { registerStardeckHealth } from './health.js';
 import { registerPiStatus } from './pi-status.js';
+import { installWorkingLine } from './working-line.js';
 
 export const COCKPIT_SURFACES = {
   contextHeader: 'deck',
@@ -18,6 +19,10 @@ export const COCKPIT_COMPOSITION = [
 
 export default function piStardeck(pi: ExtensionAPI): void {
   registerPiStatus(pi);
+  // The working line: Pi's own indicator, moved from the top border of the
+  // live editor (upstream pi-vim-editor) to the bottom border's left. Runs
+  // at session_start, after that extension registered its editor.
+  pi.on('session_start', (_event, ctx) => installWorkingLine(ctx));
   footerTelemetry(pi);
   galacticaStatus(pi);
   galacticaContextHeader(pi, {

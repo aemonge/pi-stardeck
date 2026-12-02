@@ -410,3 +410,60 @@ re-verified against the code before deletion.
   (1 extension, 5 commands, 0 tools). `check:openspec` fails only on
   pending post-delivery artifacts (`simplify-deck-band` pre-existing,
   `fleet-rows` new) — the Human's gate verb.
+
+## Round 10 (Human, 2026-12-02): temperature colors, fleet above the deck, the working line
+
+- Finding (scouts + settings): the live editor is upstream `pi-vim-editor`
+  0.10.1, not the repo's fork; the root package composes only `src/index.ts`,
+  so round 5's fork embed never reached the Human's screen. Upstream embeds
+  Pi's indicator in the TOP border on its own (`index.ts:95` fallback
+  constructor) and draws the mode label by overriding the instance's
+  `renderBottomBorder` (`attach.ts:117,670-677`). `getEditorComponent()`
+  returns the factory. Pi's indicator message carries the elapsed the Human
+  sees (`Working (7s)` observed live) — nothing installed sets it; the deck
+  owns no clock.
+- Final: built — `src/working-line.ts`: `installWorkingLine` captures the
+  registered editor factory and re-registers one that builds it and patches
+  the instance: the top border becomes the base rule (rebuilt via
+  `borderColor`, scroll borders keep upstream's), the bottom border gets
+  Pi's `renderInBorder` text at its left, rebuilt from border-colored pieces
+  (`spliceIndicator`, ANSI-aware label detection, spinner-only degrade), the
+  `↓ N more` scroll border left untouched. Seven unit tests (RED first; three
+  expectations corrected for miscounted indicator widths — the implementation
+  was right). Wired at `session_start` in `src/index.ts`.
+- Final: built — separators (`⟩`, six sites), the `› low` tile and the alert
+  separators follow the thinking level (`thinking${Level}`, fallback
+  `thinkingHigh`) — test RED first, suite 165/165.
+- Final: built — the fleet rows lead the deck under their own dotted rule
+  (Human verdict 2026-12-02: above the subject line) — test RED first.
+- Ruling: monkey-patching the registered editor instance instead of a
+  delegating wrapper — Pi calls the hooks on the instance it renders; a
+  wrapper that delegated `render()` would never see `renderBottomBorder`.
+  Cost if wrong: upstream changes its instance shape; the patch checks every
+  hook before use and is a no-op without them.
+- Note: the Human's Pi loads the PUBLISHED package (`npm:@aemonge-dev/pi-stardeck`
+  0.18.0, a copy), not the working tree — testing requires a path link
+  (`pi install /home/aemonge/projects/pi-stardeck`) or a release.
+
+### Round 10 amendment (reviewer, synchronous, before commit)
+
+- Important 1 — the hook patch could never satisfy upstream's own border
+  check: `attach.ts` resets `borders` on every render and `native()` demands
+  the rendered rows equal exactly what its hooks returned (that check gates
+  visual-mode highlighting and the motions' `view`). Redesigned: wrap the
+  `render` upstream already installed (its check runs on its own lines), then
+  rewrite the two border rows — top back to the plain base rule rebuilt via
+  `borderColor` at `width`, bottom with Pi's indicator at its left; content
+  rows untouched. Tests RED→GREEN: top/bottom move, idle untouched, scroll
+  top border untouched, idempotent double patch.
+- Important 2 — the wrapper factory dropped upstream's `OURS` marker, so its
+  reload guard would re-wrap into double labels: `Object.assign(wrapper,
+  registered)`; and on `/reload` the registered factory can be our own
+  previous wrapper — the new wrapper builds on the saved `upstream`, never on
+  a wrapper (test RED→GREEN). Confirmed upstream calls `attach` inside its
+  factory (`src/index.ts:96`) in its `session_start`, before ours.
+- Minors: `formatWorkingElapsed` and its test deleted (no caller — Pi carries
+  the elapsed); an absent thinking level stays dim instead of turning violet;
+  `installWorkingLine` and the scroll case now tested.
+- Gates: working-line 8/8, tooling 32/32, stardeck 165/165, lint, tsc,
+  composition PASS (1 extension, 5 commands, 0 tools).

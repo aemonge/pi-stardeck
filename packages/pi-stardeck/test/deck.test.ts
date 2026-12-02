@@ -1682,26 +1682,19 @@ test('a long subject keeps its own wrap and the cluster yields; the tail keeps l
   for (const line of lines) assert.ok(visibleWidth(line) <= 100);
 });
 
-test('the fleet section is a dotted rule then the rows — no label, no closing rule', () => {
+test('the fleet rows lead the deck under their own dotted rule', () => {
   const state = titleFixture({ title: IDLE_TITLE });
-  state.fleet = [
-    { agent: 'scout', async: true, attention: false, toolClass: 'grepping' },
-  ];
+  state.fleet = [{ agent: 'scout', async: true, attention: false, toolClass: 'grepping' }];
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
+  // Human verdict 2026-12-02: the fleet sits ABOVE the deck — rows first,
+  // then a dotted rule, then the subject line; nothing closes it below.
+  assert.ok(lines[0]?.includes('󰚩 scout'), 'the first row is the fleet');
+  assert.equal(lines[1], '┈'.repeat(120), 'the fleet\'s own dotted rule');
+  assert.match(lines[2] ?? '', /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} /u);
   const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
   assert.equal(rules.length, 2);
-  // Human verdict 2026-12-01: no label at all — two children, two lines;
-  // one child, one line.
-  assert.ok(
-    lines[rules[1]! + 1]?.includes('󰚩 scout'),
-    'the first row follows the rule',
-  );
+  assert.equal(lines.at(-1)?.startsWith('\u{F07B} '), true, 'identity closes the deck');
   assert.equal(lines.join('\n').includes('fleet'), false);
-  assert.equal(
-    lines.at(-1)?.includes('scout'),
-    true,
-    'rows are last; the editor rule closes',
-  );
 });
 
 test('the cluster renders only when the subject is identical with and without it', () => {
@@ -1729,4 +1722,41 @@ test('the fit check pays the chip lead: a lone 20–29-char word is never cut be
   assert.equal(line?.includes('…'), false, 'never cut for chrome');
   assert.ok((line ?? '').includes('x'.repeat(29)));
   assert.equal((line ?? '').includes('GPT-5.6 Sol'), false, 'the cluster yields');
+});
+
+test('separators and the thinking tile follow the thinking level', () => {
+  const colors: string[] = [];
+  const theme = {
+    fg: (name: string, text: string) => {
+      colors.push(`${name}:${plain(text)}`);
+      return text;
+    },
+    bold: (text: string) => text,
+  };
+  for (const [level, expected] of [
+    ['low', 'thinkingLow'],
+    ['medium', 'thinkingMedium'],
+    ['xhigh', 'thinkingXhigh'],
+    ['max', 'thinkingMax'],
+  ] as const) {
+    colors.length = 0;
+    const state = titleFixture({ title: IDLE_TITLE });
+    state.thinking = level;
+    renderHeaderDeck(state, 160, theme as never);
+    assert.ok(colors.includes(`${expected}:⟩`), `${level}: the major separator`);
+    assert.ok(colors.includes(`${expected}:${level}`), `${level}: the thinking tile`);
+    assert.equal(colors.some((entry) => entry.startsWith('thinkingHigh:')), false);
+  }
+  // Unknown or absent levels fall back to the deck's violet; `off` is dim.
+  colors.length = 0;
+  const unknown = titleFixture({ title: IDLE_TITLE });
+  unknown.thinking = 'ultra';
+  renderHeaderDeck(unknown, 160, theme as never);
+  assert.ok(colors.includes('thinkingHigh:⟩'));
+  colors.length = 0;
+  const off = titleFixture({ title: IDLE_TITLE });
+  off.thinking = 'off';
+  renderHeaderDeck(off, 160, theme as never);
+  assert.ok(colors.includes('thinkingOff:⟩'));
+  assert.ok(colors.includes('thinkingOff:off'));
 });

@@ -190,8 +190,18 @@ function titleBandLines(
   return bandWrap(titles.join(' › '), wrapWidth, theme, selectionColor);
 }
 
-function semanticSeparator(theme: Theme): string {
-  return color(theme, 'thinkingHigh', '⟩', true);
+/** The theme's per-level thinking color, the same table Pi's editor border
+ * reads: low accent, medium cyan, high purple, xhigh orange, max red, off
+ * dim. Unknown levels keep the deck's violet. */
+function thinkingColor(level: string | undefined): string {
+  const known = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+  return level && known.has(level)
+    ? `thinking${level[0]?.toUpperCase() ?? ''}${level.slice(1)}`
+    : 'thinkingHigh';
+}
+
+function semanticSeparator(theme: Theme, lineColor = 'thinkingHigh'): string {
+  return color(theme, lineColor, '⟩', true);
 }
 
 function minorSeparator(theme: Theme): string {
@@ -245,17 +255,28 @@ function gitRight(state: HeaderDeckState, theme: Theme): string {
 }
 
 function globalLeft(state: HeaderDeckState, theme: Theme): string {
-  return `${color(theme, 'accent', `󰚩 ${safeText(state.model, 80)}`)} ${minorSeparator(theme)} ${color(theme, state.thinking ? 'thinkingHigh' : 'dim', safeText(state.thinking || 'off', 16))}`;
+  return `${color(theme, 'accent', `󰚩 ${safeText(state.model, 80)}`)} ${minorSeparator(theme)} ${color(
+    theme,
+    state.thinking ? thinkingColor(state.thinking) : 'dim',
+    safeText(state.thinking || 'off', 16),
+  )}`;
 }
 
-function projectDeckLeft(state: HeaderDeckState, theme: Theme, width: number): string {
+function projectDeckLeft(
+  state: HeaderDeckState,
+  theme: Theme,
+  width: number,
+  lineColor: string,
+): string {
   // Identity row (post-verdict reshape): path › git — the chips moved up
   // to lead the subject; truncation eats the git segment first, then the
   // path.
   const path = color(theme, 'success', `\u{F07B} ${safeText(state.cwd)}`);
   const gitSegment =
     width >= 79 ? truncateToWidth(gitRight(state, theme), 52, '…') : '';
-  return gitSegment ? `${path} ${semanticSeparator(theme)} ${gitSegment}` : path;
+  return gitSegment
+    ? `${path} ${semanticSeparator(theme, lineColor)} ${gitSegment}`
+    : path;
 }
 
 type CompanionSpec = {
@@ -426,6 +447,7 @@ export function renderWarningLine(
 function machineCornerSegments(
   state: HeaderDeckState,
   theme: Theme,
+  lineColor: string,
   nowMs = Date.now(),
 ): string[][] {
   // Machine tail (deck-machine-corner; deck-corner-context; swap
@@ -434,7 +456,7 @@ function machineCornerSegments(
   // separators inside a group, big separators between groups; groups
   // yield right-to-left on narrow frames.
   const quotaGroup: string[] = [];
-  const flame = windowQuotaTiles(state, theme, nowMs);
+  const flame = windowQuotaTiles(state, theme, lineColor, nowMs);
   if (flame !== '') quotaGroup.push(flame);
   const processGroup: string[] = [];
   const resources = state.resources;
@@ -490,17 +512,18 @@ function machineCornerNotices(
   state: HeaderDeckState,
   theme: Theme,
   width: number,
+  lineColor: string,
   nowMs = Date.now(),
 ): string {
   // Extra-info row left (simplify-deck-band): the machine tail yields
   // right-to-left (cost first) into whatever width remains beside the
   // engine cluster's right end.
-  const groups = machineCornerSegments(state, theme, nowMs);
+  const groups = machineCornerSegments(state, theme, lineColor, nowMs);
   for (let keep = groups.length; keep >= 1; keep -= 1) {
     const tail = groups
       .slice(0, keep)
       .map((group) => group.join(` ${minorSeparator(theme)} `))
-      .join(` ${semanticSeparator(theme)} `);
+      .join(` ${semanticSeparator(theme, lineColor)} `);
     if (visibleWidth(tail) <= width) return tail;
   }
   return '';
@@ -543,6 +566,7 @@ function simpleQuotaTile(state: HeaderDeckState, theme: Theme): string {
 function windowQuotaTiles(
   state: HeaderDeckState,
   theme: Theme,
+  lineColor: string,
   nowMs = Date.now(),
 ): string {
   const telemetry = state.footerTelemetry;
@@ -565,7 +589,7 @@ function windowQuotaTiles(
       ),
     );
   }
-  return tiles.join(` ${semanticSeparator(theme)} `);
+  return tiles.join(` ${semanticSeparator(theme, lineColor)} `);
 }
 
 function costTile(state: HeaderDeckState, theme: Theme): string {
@@ -612,7 +636,7 @@ export function renderHeaderDeck(
   const boundedWidth = Math.max(0, Math.floor(width));
   if (boundedWidth === 0) return [];
 
-  const lineColor = 'thinkingHigh';
+  const lineColor = thinkingColor(state.thinking);
   // simplify-deck-band amendment: the primary rule renders dotted in the
   // rule color — the frame reads as one texture, not three hard lines.
   // The extra band's top border keeps its dim wrapper as the toggle's own
@@ -627,13 +651,13 @@ export function renderHeaderDeck(
   // `chips ⟩ subject` — and the path/git row moves below the subject seam.
   const identity = identityCluster(state, theme);
   const lead = {
-    text: `${identity} ${semanticSeparator(theme)} `,
+    text: `${identity} ${semanticSeparator(theme, lineColor)} `,
     width: visibleWidth(identity) + 3,
   };
   // The cluster yields right-to-left (quota, summaries, context — model ›
   // thinking last) to keep the subject on one line; the subject wraps only
   // when even the model cannot share it, and never truncates for chrome.
-  const separator = ` ${semanticSeparator(theme)} `;
+  const separator = ` ${semanticSeparator(theme, lineColor)} `;
   // Measured unwrapped, so the cluster compacts before the subject wraps.
   const naturalLine = titleBandLines(state, 1_000, theme, lead)[0] ?? '';
   const naturalWidth = lead.width + visibleWidth(naturalLine);
@@ -682,7 +706,7 @@ export function renderHeaderDeck(
   // Line 2 right: the severity alert, then the machine tail (resources ›
   // cost), which yields right-to-left so the identity never drops. The
   // OpenSpec aim chip is retired with OpenSpec.
-  const identityLeft = projectDeckLeft(state, theme, boundedWidth);
+  const identityLeft = projectDeckLeft(state, theme, boundedWidth, lineColor);
   // The alert compacts only when the row itself is narrow (the path
   // truncates beside it); the tail then yields so the identity never drops.
   const alert = statusAlertTile(state, Math.max(0, boundedWidth - 2), theme, lineColor);
@@ -690,24 +714,24 @@ export function renderHeaderDeck(
     0,
     boundedWidth - visibleWidth(identityLeft) - visibleWidth(alert) - 3,
   );
-  const tail = machineCornerNotices(state, theme, tailRoom);
+  const tail = machineCornerNotices(state, theme, tailRoom, lineColor);
   const machineRight = alert
-    ? `${alert}${tail ? ` ${semanticSeparator(theme)} ${tail}` : ''}`
+    ? `${alert}${tail ? ` ${semanticSeparator(theme, lineColor)} ${tail}` : ''}`
     : tail;
   const identityLine = alignedSingleRow(
     identityLeft,
     machineRight.trimEnd(),
     boundedWidth,
   );
-  // fleet-rows (round 4): below identity — a dotted rule, then the rows,
-  // no label (Human verdict: two children, two lines); Pi's solid editor
-  // rule closes the section, so a deck without a fleet keeps one rule.
+  // fleet-rows (round 4; Human verdict 2026-12-02): the fleet sits ABOVE
+  // the deck — the rows first, then their own dotted rule, then the subject
+  // line; nothing closes it below.
   const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
   const rows: string[] = [
+    ...(fleetLines.length > 0 ? [...fleetLines, dottedRule] : []),
     ...titleRows,
     dottedRule,
     identityLine,
-    ...(fleetLines.length > 0 ? [dottedRule, ...fleetLines] : []),
   ];
   return rows.map((line) => fitWithoutDanglingSeparator(line, boundedWidth));
 }
