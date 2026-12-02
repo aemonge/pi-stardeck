@@ -36,6 +36,14 @@ Hide
 Sleep 15s
 Show
 Wait+Screen@30s /Installed npm:@aemonge-dev\/pi-stardeck/
+
+# pi-title owns the `/name` command the EX bridge dispatches from `:name`.
+Type "pi install npm:pi-title"
+Enter
+Hide
+Sleep 10s
+Show
+Wait+Screen@30s /Installed npm:pi-title/
 Sleep 1s
 
 # Launch a clean cockpit session: line 1 carries the subject with the engine
