@@ -565,5 +565,7 @@ re-verified against the code before deletion.
   `error` from 80% used (the former 60% amber step no longer changes color),
   cpu/memory `muted` (resource warnings still `warning`), mcp `success` when
   all healthy else `error` (the chips' law), cost `borderAccent`; the model
-  stays `accent`. Theme: `colors.borderAccent` → `#6b56b9` violet under the
-  same `ALLOW PI CONFIG`. Test RED→GREEN: one key pinned per tile.
+  stays `accent`. Theme: `colors.borderAccent` → `#4e3a7a` dark violet under
+  the same `ALLOW PI CONFIG` (Human: `#6b56b9` and `#5c5ca8` read "too
+  strong" / "not dark" — "that did the trick" on `#4e3a7a`). Test
+  RED→GREEN: one key pinned per tile.
