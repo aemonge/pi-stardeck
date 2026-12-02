@@ -46,10 +46,12 @@ Show
 Wait+Screen@30s /Installed npm:pi-title/
 Sleep 1s
 
-# Launch a clean cockpit session: line 1 carries the subject with the engine
-# cluster, line 2 the path and git with the machine tail. The fleet section
-# appears only while pi-subagents children run (none in this recording); the
-# room aim is still read by the status provider but no longer rendered.
+# Launch a clean cockpit session: the framed deck — a solid rule in the thinking
+# color, the subject line with the engine cluster, then the identity row with the
+# machine tail, closed by Pi's own editor border. The fleet band appears only
+# while pi-subagents children run (none in this recording) and the warning band
+# only while there is something to say; the room aim is still read by the status
+# provider but never rendered.
 Type "cd $DEMO_HOME/demo-room && clear && pi --offline --no-session --no-context-files --tui-mode regular"
 Enter
 Hide

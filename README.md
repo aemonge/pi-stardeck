@@ -14,45 +14,54 @@ composition, Vim command handling, and responsive operational telemetry in one p
 ## The cockpit
 
 ```text
-Header Deck ◀── line 1: chips ⟩ subject … engine cluster
-    │            (model › thinking ⟩ context › quota, yielding right-to-left)
-    │            line 2: path ⟩ git … machine tail (alert ⟩ cpu › memory › mcp ⟩ cost)
-    │            fleet:   one row per live child, only while pi-subagents run
-    │
-    └── bottom separator ◀── live Vim Normal / Visual / EX / Insert feedback
-
-zero-row Vim command surface ── Insert transition ──▶ Neovim prompt.md
-                             ◀── :x + auto-submit ───┘
+──────────────────────────────────────────────────────────────────────────────
+󰆧 󰓦 󱁉 󰒘 ⟩ Stabilize runtime and focus in the cockpit              󰚩 Opus › high ⟩ 󰾆 38% › 󰎞 2 ⟩ 󰃰 42%
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+󰚩 scout  async        󰗚 reading                turn 2 › 4 tools › 󰆆 22.3K › 0:41 › opus › high
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+🔔 graphify active · report available · update recommended
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+󰴻 ~/projects/example ⟩ main › +0 ~1 ?1       󰅙 1 › 󰱱 2 ⟩ /pi-status ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
+──────────────────────────────────────────────────────────────────────────────   ◀── Pi's own editor border; below it the prompt, whose bottom border carries the working line:
+── ⠦ Working (1m 18s) ────────────────────────────────────────────────────── INSERT ─
 ```
 
-Nothing sits behind a toggle: both clusters are always on, the Human-owned
-subject and the identity row never yield to them, and a long subject wraps
-before it truncates. The deck registers no command of its own.
+The deck is one framed block above the editor: a solid rule in the thinking color
+on top, Pi's own editor border below, the subject line first, then the fleet band
+and the warning band — each closed by its own dotted rule and absent when empty —
+and the identity row last. Nothing sits behind a toggle: the engine cluster and
+the machine tail are always on, the Human-owned subject and the identity row never
+yield to them, and a long subject wraps before it truncates. Telemetry tiles read
+by meaning, each through its own theme key — context `success`, quota windows
+`warning` (red from 80% used), CPU and memory `muted`, MCP `success` or `error` by
+state, cost `borderAccent`, the model `accent` — so every hue stays yours to retune
+in the theme. The deck registers no command of its own.
 
-The package composes four bounded modules in dependency-safe order:
+The package composes bounded modules in dependency-safe order:
 
 - **Footer telemetry** — session usage cost and quota for the deck's clusters;
 - **Status provider** — lifecycle, the room aim's OpenSpec state, and diagnostic
   state;
-- **Header Deck** — the subject with the engine cluster, the identity row with
-  the machine tail, and the fleet section.
+- **Header Deck** — the subject with the engine cluster, the fleet and warning
+  bands, and the identity row with the machine tail.
 
 With [pi-subagents](https://www.npmjs.com/package/pi-subagents) installed, its
-running children appear under the identity row — one row per child, by name,
-with the tool class in flight, turn and tool counts, and tokens — and the
-`[󰱱 needs you]` bracket when a child asks for you. Rows come from that
-package's documented host contract (its in-process `status` snapshot and fleet
-records); prompts, tool arguments, run ids, and child output never reach the
-deck, and the deck fails soft without the package. To make the deck the only
-fleet surface, set in Pi settings:
+running children appear in the fleet band under the subject line — one row per
+child, by name, with the tool class in flight, turn and tool counts, tokens,
+elapsed time, model and effort (whatever that package reports; the deck paints it
+and never times it) — and the `[󰱱 needs you]` bracket when a child asks for you.
+Rows come from that package's documented host contract (its in-process `status`
+snapshot and fleet records); prompts, tool arguments, run ids, and child output
+never reach the deck, and the deck fails soft without the package. To make the
+deck the only fleet surface, set in Pi settings:
 
 ```json
 { "subagents": { "asyncWidget": false, "fleetView": false, "inlineToolDisplay": "summary" } }
 ```
 
 The room aim (`openspec/.focus`) is still read by the status provider; the deck
-no longer renders a chip for it. Warnings speak on their own line below the
-prompt.
+no longer renders a chip for it. Warnings speak in their own band inside the deck,
+closed by a dotted rule.
 
 Companion extensions surface as leading telemetry icons:
 
@@ -62,7 +71,7 @@ Companion extensions surface as leading telemetry icons:
   | `⌬` benzene | `graphify` | knowledge graph |
   | `⛨` shield | `appa` / `pi-openappa` | tool-call guard |
 
-  Cyan means healthy, orange means warn, error, or not reporting.
+  Blue means healthy, amber degraded, red error or not reporting.
 
 Optional Git, OpenSpec, Devbox, tmux, Neovim, provider-quota, and Nerd Font capabilities
 fail soft when absent. Pi core remains the API authority.

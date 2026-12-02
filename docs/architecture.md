@@ -1,28 +1,34 @@
 # Architecture
 
-## Current imported composition
+## Current composition
 
-The baseline is one Pi package identity with four existing extension factories:
+The package is one Pi identity with one entrypoint, `src/index.ts`, which composes
+the imported modules in dependency-safe order:
 
 ```text
-root package manifest
+src/index.ts
+├── pi-status store and /pi-status (src/pi-status.ts)
+├── the working line — Pi's own indicator moved from the editor's top border
+│   to its bottom-left (src/working-line.ts; wraps the live editor factory at
+│   session_start and again at resources_discover, after the whole fan-out)
 ├── Footer telemetry provider (`packages/footer`)
-├── status and focus producer
-├── Header Deck and telemetry producer
-└── focused zero-row Vim command surface and external-editor consumer
+├── status and focus producer (`packages/status`)
+├── Header Deck and telemetry producer (`packages/pi-stardeck`)
+└── health (`/stardeck-health`, src/health.ts)
 ```
 
-The manifest lists exact entrypoints rather than flattening approximately 36,000 lines
-into one file. Pi loads the package as one source; the modules continue to coordinate
-through the event protocols that already isolate them.
+The vendored `packages/pi-vim-top-border` is preserved for provenance and is not
+loaded; the live editor is the published `pi-vim-editor` package, whose factory
+the working line wraps. The modules continue to coordinate through the event
+protocols that already isolate them.
 
 Startup order is intentional:
 
-1. Footer telemetry publishes session-cost snapshots for the deck's clusters.
-2. Status publishes lifecycle and subject snapshots (and still reads the room aim).
-3. Context Header consumes status and supplies the Header Deck renderer.
-4. Pi Vim installs the focused editor component, renders that deck with its live mode,
-   and routes composition through the external-editor adapter.
+1. The pi-status store and the working-line hooks register first, so the wrap is
+   in place before any deck pixel.
+2. Footer telemetry publishes session-cost snapshots for the deck's clusters.
+3. Status publishes lifecycle and subject snapshots (and still reads the room aim).
+4. Context Header consumes status and supplies the Header Deck renderer.
 
 Taskflow remains a separate optional Pi package. Its bounded runtime events are consumed
 when present; it is not a dependency of this package.
@@ -54,18 +60,27 @@ deck renders no chip for them. Suggestion is controlled vocabulary rather than g
 prose. Active-run telemetry contains only bounded child and subagent counts derived from
 Pi lifecycle events — never prompts, names, process identities, arguments, or child
 output — and the deck renders none of it: live children render as fleet rows fed by
-pi-subagents instead. Yellow and red remain reserved for attention and blocked states.
+pi-subagents instead. Amber and red still escalate attention: quota windows past
+80% used, blocked, resource warnings, and the warning band.
 
-The deck has no toggleable band (round 4, 2026-12-01): the engine cluster closes
-line 1 beside the Human-owned subject (compacting right-to-left, and yielding
-entirely before the subject would truncate), the machine tail closes line 2 after
-the severity alert (yielding right-to-left so identity never drops), and the
-OpenSpec Work tile and aim chip are retired. The live fleet — optional
-`pi-subagents` children — renders as rows under the identity row from that
-package's documented host contract: one row per running child by agent name with
-the tool class in flight, counts, and tokens, and the `[needs you]` bracket for a
-child awaiting the Human. Prompts, tool arguments, run ids, and child output never
-enter the deck; the feed fails soft without the package.
+The deck is one framed block (round 12, 2026-12-02): a solid rule in the thinking
+color closes it on top and Pi's own editor border closes it below. The subject
+line leads — identity chips, the Human-owned subject, and the engine cluster
+(compacting right-to-left, and yielding entirely before the subject would
+truncate); the optional bands follow, each closed by its own dotted rule and
+absent when empty — the live fleet and the aggregated warning (`🔔`: blocked,
+companion notices, diagnostics, after the exact-text waiver); the identity row
+closes (path and Git, the severity alert, the machine tail yielding right-to-left
+so identity never drops). The OpenSpec Work tile and aim chip are retired. The
+fleet — optional `pi-subagents` children — renders one row per running child by
+agent name with the tool class in flight, counts, tokens, elapsed, model, and
+effort: whatever that package reports, painted, never timed (no timer; elapsed
+advances on Pi's repaint cadence). Telemetry tiles read by meaning, each through
+its own theme key: context `success`, quota `warning` (red from 80% used), CPU and
+memory `muted`, MCP `success`/`error` by state, cost `borderAccent`, the model
+`accent`. Prompts, tool arguments, run ids, and child output never enter the deck;
+the fleet feed fails soft without the package. The working line rides the
+editor's bottom border beside the Vim mode label.
 
 ## Target module shape
 
