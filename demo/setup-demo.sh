@@ -14,4 +14,8 @@ export HOME="$DEMO_HOME"
 export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 export npm_config_cache="$NPM_CACHE_KEEP"
 export PATH="$NPM_CONFIG_PREFIX/bin:$PATH"
+# Run `pi install` from the throwaway HOME, not the repository: Pi asks a
+# project-trust prompt for any folder with a `.pi/` or `.agents/skills`, and a
+# fresh HOME holds no trust record — the demo would stall on the dialog.
+cd "$DEMO_HOME"
 clear
