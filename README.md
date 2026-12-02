@@ -240,19 +240,23 @@ been removed; never keep both cockpit registrations active.
 
 ## Reproducible VHS demo
 
-The checked-in tape simulates a fresh machine: the published package
-installs into an isolated throwaway `HOME` with a user-local npm prefix, and
-a clean offline Pi session runs the `/stardeck-health` report through Pi
-Vim's Normal-mode EX bridge. No provider,
-session, credential, or private editor bridge is involved. From the
-repository root, run:
+The checked-in tape simulates a fresh machine: the published package, pi-title,
+and the upstream Vim editor install into an isolated throwaway `HOME` with a
+user-local npm prefix, wearing the project's own theme (`demo/theme.json`).
+The demo fixtures (`demo/fixtures`, installed by path, never published) drive
+everything a fresh machine cannot: pi-subagents' documented in-process RPC answered
+with two live rows, so the fleet band shows elapsed, model and effort; one
+degraded companion status, so the warning band appears; and a localhost model that
+names the deck's model tile (the recording submits no prompt). No provider key,
+pi-subagents, companion, session, credential, or private editor bridge is
+involved. From the repository root, run:
 
 ```bash
 vhs demo/pi-stardeck.tape
 ```
 
 It writes `docs/assets/pi-stardeck.gif` using VHS's explicit Gruvbox
-Light terminal theme and a compact frame that keeps the cockpit prominent.
+Light terminal theme and a frame that keeps the whole deck prominent.
 Review the entire recording for private paths, notifications, or terminal
 history before committing it. The single reviewed GIF is the project's
 explicit demo-asset exception; ordinary screenshots and private runtime

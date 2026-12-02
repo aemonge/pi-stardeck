@@ -1,0 +1,12 @@
+{
+  "name": "pi-stardeck-demo-fixtures",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Demo-only fixtures for the pi-stardeck VHS recording: a localhost model, a fleet feed, and a warning status. Never published.",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
