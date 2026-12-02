@@ -222,7 +222,7 @@ test('editor-deck publishes a renderer without registering an above-editor widge
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test('deck mode registers the deck above and the warning below the editor', async () => {
+test('deck mode registers one framed deck above the editor; the warning rides the deck', async () => {
   const handlers = new Map<string, Array<(event: unknown, ctx?: unknown) => void>>();
   const sharedHandlers = new Map<string, Array<(message: unknown) => void>>();
   const widgets: Array<{
@@ -288,14 +288,11 @@ test('deck mode registers the deck above and the warning below the editor', asyn
   handlers.get('session_start')?.[0]?.({}, ctx);
 
   try {
-    // move-warning-below-prompt (2026-11-11): the deck rides above the
-    // editor; the aggregated warning speaks below the prompt.
+    // Round 12 (Human, 2026-12-02): one widget — the deck rides above the
+    // editor with its solid frame rule; the warning is a deck band.
     assert.deepEqual(
       widgets.map(({ key, placement }) => ({ key, placement })),
-      [
-        { key: 'galactica.work-identity', placement: 'aboveEditor' },
-        { key: 'galactica.deck-warning', placement: 'belowEditor' },
-      ],
+      [{ key: 'galactica.work-identity', placement: 'aboveEditor' }],
     );
 
     const theme = {
@@ -304,17 +301,17 @@ test('deck mode registers the deck above and the warning below the editor', asyn
     };
     const tui = { requestRender() {} };
     const deckComponent = widgets[0]?.factory?.(tui, theme);
-    const warningComponent = widgets[1]?.factory?.(tui, theme);
     assert.equal(typeof deckComponent?.render, 'function');
-    assert.equal(typeof warningComponent?.render, 'function');
+    const strip = (lines: string[]): string[] =>
+      lines.map((line) => line.replace(/\u001b\[[0-9;]*m/g, ''));
 
-    // Clean room: the deck speaks, the warning stays silent.
-    const cleanDeck = deckComponent?.render(120) ?? [];
-    assert.ok(cleanDeck.length > 0);
-    assert.deepEqual(warningComponent?.render(120), []);
+    // Clean room: the frame rule leads, no warning band while silent.
+    const cleanDeck = strip(deckComponent?.render(120) ?? []);
+    assert.equal(cleanDeck[0], '─'.repeat(120), 'the solid frame rule leads');
+    assert.equal(cleanDeck.join('\n').includes('🔔'), false);
 
-    // A published status snapshot moves the 🔔 below the prompt and
-    // keeps the deck clean.
+    // A published status snapshot raises the warning band inside the deck,
+    // closed by its own rule, before the identity row.
     for (const handler of sharedHandlers.get('pi-stardeck:pi-status/v1') ?? []) {
       handler({
         protocol: 1,
@@ -325,41 +322,27 @@ test('deck mode registers the deck above and the warning below the editor', asyn
         nativeStatuses: [{ key: 'appa', text: 'appa unreachable' }],
       });
     }
-    assert.deepEqual(
-      (warningComponent?.render(120) ?? []).map((line) =>
-        line.replace(/\u001b\[[0-9;]*m/g, ''),
-      ),
-      ['🔔 appa unreachable'],
-    );
-    assert.equal(
-      (deckComponent?.render(120) ?? [])
-        .map((line) => line.replace(/\u001b\[[0-9;]*m/g, ''))
-        .join('\n')
-        .includes('🔔'),
-      false,
-      'the deck never carries the warning',
-    );
+    const deck = strip(deckComponent?.render(120) ?? []);
+    const bell = deck.findIndex((line) => line === '🔔 appa unreachable');
+    assert.ok(bell > 0, 'the warning rides the deck');
+    assert.equal(deck[bell + 1], '┈'.repeat(120), 'closed by its own rule');
+    assert.ok((deck.at(-1) ?? '').includes('/tmp/project'), 'identity closes');
+    assert.equal(deck[0], '─'.repeat(120), 'the frame rule still leads');
   } finally {
     // A skipped shutdown leaks the activity ticker and hangs the runner —
     // the frame's cleanup may never be conditional on assertions.
     handlers.get('session_shutdown')?.[0]?.({});
   }
 
-  // Session re-entry clears both widgets before re-registering them.
+  // Session re-entry clears the widget before re-registering it.
   handlers.get('session_start')?.[0]?.({}, ctx);
   assert.deepEqual(
-    widgets.slice(-4, -2).map(({ key, factory }) => ({ key, factory })),
-    [
-      { key: 'galactica.work-identity', factory: undefined },
-      { key: 'galactica.deck-warning', factory: undefined },
-    ],
+    widgets.slice(-2, -1).map(({ key, factory }) => ({ key, factory })),
+    [{ key: 'galactica.work-identity', factory: undefined }],
   );
   assert.deepEqual(
-    widgets.slice(-2).map(({ key, placement }) => ({ key, placement })),
-    [
-      { key: 'galactica.work-identity', placement: 'aboveEditor' },
-      { key: 'galactica.deck-warning', placement: 'belowEditor' },
-    ],
+    widgets.slice(-1).map(({ key, placement }) => ({ key, placement })),
+    [{ key: 'galactica.work-identity', placement: 'aboveEditor' }],
   );
   // The re-entry above armed fresh timers — close the session again so
   // the runner never waits on a leaked interval.

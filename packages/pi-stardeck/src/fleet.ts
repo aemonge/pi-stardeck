@@ -2,8 +2,11 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { truncateToWidth, visibleWidth } from '@earendil-works/pi-tui';
 
 /** Fleet rows (fleet-rows): live pi-subagents runs rendered inside the
- * Header Deck. A row is the whole contract — it has no slot for ids, paths,
- * prompts, tool arguments, or child output, so none can ever reach the deck. */
+ * Header Deck. A row is the whole contract — it has no slot for ids, keys,
+ * paths, prompts, tool arguments, child output, `goal`, `role`, or
+ * `progressText`, so none can ever reach the deck. It holds no timer either:
+ * the clocks are bare epochs, and elapsed time is painted only when
+ * `renderFleetRows` is called. */
 export type FleetToolClass = 'reading' | 'grepping' | 'bash' | 'editing';
 
 export type FleetRow = {
@@ -15,7 +18,17 @@ export type FleetRow = {
   toolClass?: FleetToolClass;
   turnCount?: number;
   toolCount?: number;
+  /** Total tokens; `tokensIn`/`tokensOut` ride along when the source splits them. */
   tokens?: number;
+  tokensIn?: number;
+  tokensOut?: number;
+  /** Epoch ms. Elapsed is `now - startedAt`, painted at render, never scheduled. */
+  startedAt?: number;
+  lastActivityAt?: number;
+  /** As sent (`zai/glm-5.4`); a row paints the segment after the last `/`. */
+  model?: string;
+  /** pi-subagents' `thinking` level, as sent. */
+  effort?: string;
 };
 
 /** Rows shown in a wide frame; the rest ride the last row as `+N`. */
@@ -25,6 +38,7 @@ export const FLEET_COMPACT_WIDTH = 80;
 
 const AGENT_MAX = 40;
 const CLASS_COLUMN = 34;
+const MODEL_MAX = 24;
 
 // Glyphs: the agent lead reuses the deck's model glyph; the class icons are
 // the deck's edit icon plus Human-swappable picks.
@@ -121,6 +135,35 @@ function activityCounts(source: Record<string, unknown>, row: FleetRow): void {
   if (toolCount !== undefined) row.toolCount = toolCount;
 }
 
+/** The cosmetic metadata a source node may carry. The fleet DTO names the
+ * level `effort`; snapshot and progress nodes name it `thinking`. A field
+ * lands only when present and well-formed — never as a default. */
+function metadata(source: Record<string, unknown>, row: FleetRow): void {
+  const model = label(source.model);
+  if (model !== undefined) row.model = model;
+  const effort = label(source.effort) ?? label(source.thinking);
+  if (effort !== undefined) row.effort = effort;
+  const startedAt = count(source.startedAt);
+  if (startedAt !== undefined) row.startedAt = startedAt;
+  const lastActivityAt =
+    count(source.lastActivityAt) ??
+    (isRecord(source.activity) ? count(source.activity.lastActivityAt) : undefined);
+  if (lastActivityAt !== undefined) row.lastActivityAt = lastActivityAt;
+}
+
+/** Token usage as sent: a workflow child's `tokens` is a bare total, a fleet
+ * entry a `{ input, output, total }` record, a foreground progress its total
+ * plus `inputTokens`/`outputTokens`. Only finite non-negative counts land. */
+function tokenCounts(source: Record<string, unknown>, row: FleetRow): void {
+  const record = isRecord(source.tokens) ? source.tokens : undefined;
+  const total = count(record ? record.total : source.tokens);
+  if (total !== undefined) row.tokens = total;
+  const tokensIn = count(record ? record.input : source.inputTokens);
+  if (tokensIn !== undefined) row.tokensIn = tokensIn;
+  const tokensOut = count(record ? record.output : source.outputTokens);
+  if (tokensOut !== undefined) row.tokensOut = tokensOut;
+}
+
 /** A workflow lane's display name is `key · <goal> (agent)` or `key (agent)`;
  * the goal is prompt text and never renders, so the agent is all we keep. */
 function childAgent(name: unknown): string | undefined {
@@ -151,8 +194,8 @@ function childRow(child: Record<string, unknown>): FleetRow | undefined {
     ? fleetToolClass(activity.slice(5))
     : undefined;
   if (toolClass) row.toolClass = toolClass;
-  const tokens = count(child.tokens);
-  if (tokens !== undefined) row.tokens = tokens;
+  metadata(child, row);
+  tokenCounts(child, row);
   return row;
 }
 
@@ -213,14 +256,16 @@ export function parseFleetSnapshot(snapshot: unknown): FleetRow[] {
     const toolClass = fleetToolClass(activity.currentTool);
     if (toolClass) row.toolClass = toolClass;
     activityCounts(activity, row);
+    metadata(run, row);
     rows.push(row);
   }
   return rows;
 }
 
 /** Foreground `details.progress[]` → rows. Reads `agent`, `status`,
- * `currentTool`, `recentTools[].tool`, `toolCount`, `tokens` — never `task`,
- * `recentOutput*`, or `currentToolArgs`. */
+ * `currentTool`, `recentTools[].tool`, the counts, model, effort, clocks,
+ * and token usage — never `task`, `progressText`, `sessionFile`,
+ * `recentOutput*`, `currentToolArgs`, or `recentTools[].args`. */
 export function parseFleetProgress(progress: unknown): FleetRow[] {
   if (!Array.isArray(progress)) return [];
   const rows: FleetRow[] = [];
@@ -238,15 +283,28 @@ export function parseFleetProgress(progress: unknown): FleetRow[] {
       fleetToolClass(lastRecord(recentTools)?.tool);
     if (toolClass) row.toolClass = toolClass;
     activityCounts(entry, row);
-    const tokens = count(entry.tokens);
-    if (tokens !== undefined) row.tokens = tokens;
+    tokenCounts(entry, row);
+    metadata(entry, row);
+    // A foreground entry knows only how long it has run and when it last
+    // reported; the start is their difference, and only when that is a real
+    // instant. An undated run shows no elapsed.
+    const progressUpdatedAt = count(entry.progressUpdatedAt);
+    const durationMs = count(entry.durationMs);
+    if (
+      progressUpdatedAt !== undefined &&
+      durationMs !== undefined &&
+      progressUpdatedAt >= durationMs
+    ) {
+      row.startedAt = progressUpdatedAt - durationMs;
+    }
     rows.push(row);
   }
   return rows;
 }
 
-/** An RPC `status` reply → rows. Names and tokens come from the fleet DTO
- * (resolved agents, never the parent `workflow`); tool class and counts are
+/** An RPC `status` reply → rows. Names, clocks, model, effort, and tokens
+ * come from the fleet DTO (resolved agents, never the parent `workflow`,
+ * and never its `key`, `role`, or `goal`); tool class and counts are
  * enriched from the snapshot by agent. Anything but a successful reply
  * clears the rows — stale never survives a gap. */
 export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
@@ -287,7 +345,6 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
     // and counts, and any lane awaiting the Human marks the row.
     const live = snapshotRows.filter((row) => row.agent === agent);
     const lead = live[0];
-    const tokens = isRecord(entry.tokens) ? count(entry.tokens.total) : undefined;
     const row: FleetRow = {
       agent,
       async: true,
@@ -295,12 +352,11 @@ export function fleetRowsFromStatusReply(reply: unknown): FleetRow[] {
       ...(lead?.toolClass ? { toolClass: lead.toolClass } : {}),
       ...(lead?.turnCount !== undefined ? { turnCount: lead.turnCount } : {}),
       ...(lead?.toolCount !== undefined ? { toolCount: lead.toolCount } : {}),
-      ...(tokens !== undefined
-        ? { tokens }
-        : lead?.tokens !== undefined
-          ? { tokens: lead.tokens }
-          : {}),
+      ...(lead?.tokens !== undefined ? { tokens: lead.tokens } : {}),
     };
+    // The entry's own cosmetics — its token total wins over the lead lane's.
+    metadata(entry, row);
+    tokenCounts(entry, row);
     const startedAt = count(entry.startedAt);
     const activity = lead
       ? undefined
@@ -354,9 +410,38 @@ function color(theme: Theme, name: string, text: string, bold = false): string {
 }
 
 function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  // `12K`, `48.9K`, `1.25M` — a whole number never carries a `.0`.
+  const trim = (text: string): string => text.replace(/\.?0+$/u, '');
+  if (value >= 1_000_000) return `${trim((value / 1_000_000).toFixed(2))}M`;
+  if (value >= 1_000) return `${trim((value / 1_000).toFixed(1))}K`;
   return String(value);
+}
+
+/** `m:ss` under an hour (`0:41`, `12:05`), `h:mm:ss` from one hour
+ * (`1:03:04`); a negative or non-finite span paints nothing. */
+export function formatElapsed(ms: number): string | undefined {
+  if (!Number.isFinite(ms) || ms < 0) return undefined;
+  const seconds = Math.floor(ms / 1_000);
+  const hours = Math.floor(seconds / 3_600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const rest = String(seconds % 60).padStart(2, '0');
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}`
+    : `${minutes}:${rest}`;
+}
+
+/** The elapsed a row paints against `now`: nothing without a start (an
+ * epoch of 0 is no start), and nothing for a start still in the future. */
+function elapsedText(row: FleetRow, now: number): string | undefined {
+  return !row.startedAt ? undefined : formatElapsed(now - row.startedAt);
+}
+
+/** `zai/glm-5.4` → `glm-5.4`: the provider prefix is noise on a row. */
+function modelLabel(value: string | undefined): string | undefined {
+  const cleaned = label(value);
+  if (cleaned === undefined) return undefined;
+  const short = cleaned.slice(cleaned.lastIndexOf('/') + 1);
+  return short ? Array.from(short).slice(0, MODEL_MAX).join('') : undefined;
 }
 
 function compactLine(
@@ -364,17 +449,31 @@ function compactLine(
   overflow: number,
   width: number,
   theme: Theme,
+  now: number,
 ): string {
   const separator = ` ${color(theme, 'dim', '›')} `;
-  const names = rows.map(
-    (row) =>
+  const names = rows.map((row) =>
+    [
       `${color(theme, 'accent', AGENT_ICON)} ${color(theme, 'accent', row.agent, true)}`,
+      elapsedText(row, now),
+      modelLabel(row.model),
+    ]
+      .filter(Boolean)
+      .join(separator),
   );
-  if (overflow > 0) names.push(color(theme, 'dim', `+${overflow}`));
-  return truncateToWidth(names.join(separator), width, '…');
+  const line = names.join('   ');
+  const appended =
+    overflow > 0 ? `${line}${separator}${color(theme, 'dim', `+${overflow}`)}` : line;
+  return truncateToWidth(appended, width, '…');
 }
 
-function wideRow(row: FleetRow, overflow: number, width: number, theme: Theme): string {
+function wideRow(
+  row: FleetRow,
+  overflow: number,
+  width: number,
+  theme: Theme,
+  now: number,
+): string {
   let left = `${color(theme, 'accent', AGENT_ICON)} ${color(theme, 'accent', row.agent, true)}`;
   if (row.async) left += `  ${color(theme, 'dim', 'async')}`;
   if (row.attention) {
@@ -387,10 +486,14 @@ function wideRow(row: FleetRow, overflow: number, width: number, theme: Theme): 
     ? `${left}${' '.repeat(Math.max(2, CLASS_COLUMN - visibleWidth(left)))}${classText}`
     : left;
 
-  // The trail yields from its front (turn, tools, tokens) before the class,
-  // and the class before the agent; `+N` is never dropped.
+  // The trail yields from its front (turn, tools, tokens, elapsed, model,
+  // effort) before the class, and the class before the agent; `+N` is never
+  // dropped.
   const separator = ` ${color(theme, 'dim', '›')} `;
   const plus = overflow > 0 ? color(theme, 'dim', `+${overflow}`) : '';
+  const elapsed = elapsedText(row, now);
+  const model = modelLabel(row.model);
+  const effort = label(row.effort);
   const trailParts = [
     row.turnCount !== undefined ? color(theme, 'text', `turn ${row.turnCount}`) : '',
     row.toolCount !== undefined
@@ -399,6 +502,9 @@ function wideRow(row: FleetRow, overflow: number, width: number, theme: Theme): 
     row.tokens !== undefined
       ? `${color(theme, 'accent', TOKENS_ICON)} ${color(theme, 'text', formatTokens(row.tokens))}`
       : '',
+    elapsed !== undefined ? color(theme, 'text', elapsed) : '',
+    model !== undefined ? color(theme, 'muted', model) : '',
+    effort !== undefined ? color(theme, 'muted', effort) : '',
   ].filter(Boolean);
 
   const fit = (head: string, parts: string[]): string | undefined => {
@@ -419,20 +525,22 @@ function wideRow(row: FleetRow, overflow: number, width: number, theme: Theme): 
   return fit(withClass, trailParts) ?? fit(left, trailParts) ?? fit(left, []) ?? '';
 }
 
-/** Rows for the deck's fleet section: `[]` when nothing is live. */
+/** Rows for the deck's fleet section: `[]` when nothing is live. The one
+ * place the clock is read — `now` exists to paint elapsed, never to tick. */
 export function renderFleetRows(
   rows: readonly FleetRow[],
   width: number,
   theme: Theme,
+  now = Date.now(),
 ): string[] {
   const bounded = Math.max(0, Math.floor(width));
   if (rows.length === 0 || bounded === 0) return [];
   const shown = rows.slice(0, FLEET_ROW_CAP);
   const overflow = rows.length - shown.length;
   if (bounded < FLEET_COMPACT_WIDTH) {
-    return [compactLine(shown, overflow, bounded, theme)];
+    return [compactLine(shown, overflow, bounded, theme, now)];
   }
   return shown.map((row, index) =>
-    wideRow(row, index === shown.length - 1 ? overflow : 0, bounded, theme),
+    wideRow(row, index === shown.length - 1 ? overflow : 0, bounded, theme, now),
   );
 }

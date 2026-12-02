@@ -3,6 +3,7 @@ import test from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 
 import {
+  renderFramedDeck,
   renderHeaderDeck,
   renderWarningLine,
   type HeaderDeckState,
@@ -1007,7 +1008,7 @@ test('colors the model cluster by its engine semantics on line 1', () => {
       (entry) => entry.startsWith('accent:') && entry.includes('GPT-5.6 Sol'),
     ),
   );
-  assert.ok(colors.includes('accent:\u{F0F86} 38%'));
+  assert.ok(colors.includes('success:\u{F0F86} 38%'));
 });
 
 // --- Step 2.3: line 1 right relocation and line 4 ---------------------------
@@ -1140,7 +1141,7 @@ test('flame leads the machine tail on line 2; the engine with its calendar close
   assert.equal(narrow.join('\n').includes('🔔'), false);
 });
 
-test('the warning left the deck; renderWarningLine speaks below the prompt', () => {
+test('the warning rides the deck as a band closed by its own rule; renderWarningLine is its content', () => {
   const state = fixture();
   state.piStatus = {
     errors: 2,
@@ -1149,13 +1150,17 @@ test('the warning left the deck; renderWarningLine speaks below the prompt', () 
     nativeStatuses: [{ key: 'graphify', text: 'graphify stale · update recommended' }],
   };
   const lines = renderHeaderDeck(state, 160, plainTheme as never).map(plain);
-  // move-warning-below-prompt (2026-11-11): the deck closes on the
-  // subject lines — no notice row, no seam while OFF; the chip and the
-  // alert ride line 1.
+  // Round 12 (Human verdict 2026-12-02): the warning is a deck band — the
+  // notice row under the fleet band, closed by its own rule, before the
+  // identity row; the chip and the alert still ride their lines.
+  assert.ok(
+    lines.includes('🔔 graphify stale · update recommended'),
+    'the warning band rides the deck',
+  );
   assert.equal(
-    lines.join('\n').includes('🔔'),
-    false,
-    'no warning rides the deck anymore',
+    lines[lines.indexOf('🔔 graphify stale · update recommended') + 1],
+    '┈'.repeat(160),
+    'closed by its own dotted rule',
   );
   assert.match(
     lines.at(-1) ?? '',
@@ -1166,7 +1171,7 @@ test('the warning left the deck; renderWarningLine speaks below the prompt', () 
   assert.deepEqual(
     renderWarningLine(state, 160, plainTheme as never).map(plain),
     ['🔔 graphify stale · update recommended'],
-    'the notice owns its line whole, below the prompt',
+    "the band's content, verbatim",
   );
 
   state.piStatus = { errors: 2, warnings: 1, nativeStatusCount: 0 };
@@ -1186,7 +1191,7 @@ test('the warning left the deck; renderWarningLine speaks below the prompt', () 
   assert.deepEqual(
     renderWarningLine(state, 160, plainTheme as never),
     [],
-    'silence below the prompt when there is nothing to say',
+    'silence — no band when there is nothing to say',
   );
 });
 
@@ -1357,13 +1362,11 @@ test('a bare deck closes with the machine tail alone — no sentinel narration',
     nativeStatuses: [{ key: 'appa', text: 'appa unreachable' }],
   };
   const warnedLines = renderHeaderDeck(warned, 120, plainTheme as never).map(plain);
-  // move-warning-below-prompt (2026-11-11): the warning left the deck —
-  // the OFF frame closes on the subject line; the notice speaks below
-  // the prompt via renderWarningLine.
-  assert.equal(
-    warnedLines.join('\n').includes('🔔'),
-    false,
-    'no warning rides the deck',
+  // Round 12 (Human verdict 2026-12-02): the warning rides the deck as a
+  // band — the notice row above the identity row, under its own rule.
+  assert.ok(
+    warnedLines.includes('🔔 appa unreachable'),
+    'the warning band rides the deck',
   );
   assert.equal(
     warnedLines.join('\n').includes('(unfocus openspec)'),
@@ -1374,7 +1377,7 @@ test('a bare deck closes with the machine tail alone — no sentinel narration',
   assert.deepEqual(
     renderWarningLine(warned, 120, plainTheme as never).map(plain),
     ['🔔 appa unreachable'],
-    'the warning owns its line below the prompt',
+    "the band's content, verbatim",
   );
   assert.equal(
     warnedLines.join('\n').includes('󰠭'),
@@ -1419,13 +1422,12 @@ test('aggregates mixed notices ordered companion, diagnostics', () => {
   };
 
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  assert.equal(
-    lines.join('\n').includes('🔔'),
-    false,
-    'the deck carries no notice row anymore',
+  assert.ok(
+    lines.includes('🔔 appa unreachable · 2 diagnostics'),
+    'the notice band carries the mixed render',
   );
   // The accepted mixed render, verbatim (spec scenario: appa unreachable,
-  // two diagnostics) — spoken below the prompt.
+  // two diagnostics) — a band inside the deck.
   assert.deepEqual(renderWarningLine(state, 120, plainTheme as never).map(plain), [
     '🔔 appa unreachable · 2 diagnostics',
   ]);
@@ -1440,7 +1442,7 @@ test('restores the blocked signal as a companion notice; approval is a wire flag
   };
 
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  assert.equal(lines.join('\n').includes('🔔'), false, 'no notice row on the deck');
+  assert.ok(lines.includes('🔔 ⛔ blocked'), 'the blocked notice rides the deck');
   assert.deepEqual(renderWarningLine(state, 120, plainTheme as never).map(plain), [
     '🔔 ⛔ blocked',
   ]);
@@ -1467,7 +1469,7 @@ test('restores the blocked signal as a companion notice; approval is a wire flag
   );
 });
 
-test('the warning line rides every width below the prompt', () => {
+test('the warning band rides every width inside the deck', () => {
   const state = titleFixture({ title: IDLE_TITLE });
   state.piStatus = {
     errors: 0,
@@ -1476,25 +1478,23 @@ test('the warning line rides every width below the prompt', () => {
     nativeStatuses: [{ key: 'appa', text: 'appa unreachable' }],
   };
 
-  // The notice owns its own line at every width — wide, mid, and narrow;
-  // the deck never shares a row with it again.
+  // The band owns its own row at every width — wide, mid, and narrow —
+  // closed by its own rule, and never overflows the deck.
   for (const width of [160, 79, 60, 39, 20]) {
     const rendered = renderWarningLine(state, width, plainTheme as never).map(plain);
     assert.ok(
       (rendered.at(-1) ?? '').trimEnd().endsWith('🔔 appa unreachable'),
-      `the notice owns its line at ${width}`,
+      `the notice owns its row at ${width}`,
     );
     assert.ok(
       rendered.every((line) => visibleWidth(line) <= width),
       String(width),
     );
+    const deck = renderHeaderDeck(state, width, plainTheme as never).map(plain);
+    const bell = deck.findIndex((line) => line.startsWith('🔔'));
+    assert.ok(bell > 0, `the band rides the deck at ${width}`);
+    assert.equal(deck[bell + 1], '┈'.repeat(width), `closed by its rule at ${width}`);
   }
-  const deckLines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  assert.equal(
-    deckLines.join('\n').includes('🔔'),
-    false,
-    'no notice rides the deck at any width',
-  );
 });
 
 test('keeps the notice slot sentinel-only when clean', () => {
@@ -1566,8 +1566,8 @@ test('waiver suppresses exactly its matching notice text', () => {
   );
 
   const lines = renderHeaderDeck(state, 140, plainTheme as never).map(plain);
-  assert.equal(lines.join('\n').includes('🔔'), false, 'no notice row on the deck');
-  // Exactly the waived text leaves the slot; the other notices remain.
+  assert.ok(lines.includes('🔔 appa unreachable'), 'the live notice rides the deck');
+  assert.equal(lines.includes(noticeText), false, 'the waived text leaves the band');
   assert.deepEqual(renderWarningLine(state, 140, plainTheme as never).map(plain), [
     '🔔 appa unreachable',
   ]);
@@ -1602,7 +1602,10 @@ test('a waiver matching no live notice text is inert', () => {
   );
 
   const lines = renderHeaderDeck(state, 140, plainTheme as never).map(plain);
-  assert.equal(lines.join('\n').includes('🔔'), false, 'no notice row on the deck');
+  assert.ok(
+    lines.includes('🔔 graphify · update recommended'),
+    'the live notice rides the deck',
+  );
   // Exact-text matching: a waiver for a notice that is not live suppresses
   // nothing — the live companion warning still renders.
   assert.deepEqual(renderWarningLine(state, 140, plainTheme as never).map(plain), [
@@ -1682,15 +1685,22 @@ test('a long subject keeps its own wrap and the cluster yields; the tail keeps l
   for (const line of lines) assert.ok(visibleWidth(line) <= 100);
 });
 
-test('the fleet rows lead the deck under their own dotted rule', () => {
+test('the fleet band follows the subject under its own dotted rule', () => {
   const state = titleFixture({ title: IDLE_TITLE });
-  state.fleet = [{ agent: 'scout', async: true, attention: false, toolClass: 'grepping' }];
+  state.fleet = [
+    { agent: 'scout', async: true, attention: false, toolClass: 'grepping' },
+  ];
   const lines = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
-  // Human verdict 2026-12-02: the fleet sits ABOVE the deck — rows first,
-  // then a dotted rule, then the subject line; nothing closes it below.
-  assert.ok(lines[0]?.includes('󰚩 scout'), 'the first row is the fleet');
-  assert.equal(lines[1], '┈'.repeat(120), 'the fleet\'s own dotted rule');
-  assert.match(lines[2] ?? '', /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} /u);
+  // Human verdict 2026-12-02 (round 12): the subject leads; the fleet
+  // follows under its own dotted rule; identity closes.
+  assert.match(
+    lines[0] ?? '',
+    /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} /u,
+    'the subject leads',
+  );
+  assert.equal(lines[1], '┈'.repeat(120));
+  assert.ok(lines[2]?.includes('󰚩 scout'), 'the fleet follows the rule');
+  assert.equal(lines[3], '┈'.repeat(120), "the fleet's own dotted rule");
   const rules = lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
   assert.equal(rules.length, 2);
   assert.equal(lines.at(-1)?.startsWith('\u{F07B} '), true, 'identity closes the deck');
@@ -1745,7 +1755,10 @@ test('separators and the thinking tile follow the thinking level', () => {
     renderHeaderDeck(state, 160, theme as never);
     assert.ok(colors.includes(`${expected}:⟩`), `${level}: the major separator`);
     assert.ok(colors.includes(`${expected}:${level}`), `${level}: the thinking tile`);
-    assert.equal(colors.some((entry) => entry.startsWith('thinkingHigh:')), false);
+    assert.equal(
+      colors.some((entry) => entry.startsWith('thinkingHigh:')),
+      false,
+    );
   }
   // Unknown or absent levels fall back to the deck's violet; `off` is dim.
   colors.length = 0;
@@ -1759,4 +1772,141 @@ test('separators and the thinking tile follow the thinking level', () => {
   renderHeaderDeck(off, 160, theme as never);
   assert.ok(colors.includes('thinkingOff:⟩'));
   assert.ok(colors.includes('thinkingOff:off'));
+});
+
+test('round 12: the subject leads; fleet and warning bands follow under their own rules; identity closes', () => {
+  const withStatus = (): HeaderDeckState => {
+    const state = titleFixture({ title: IDLE_TITLE });
+    state.piStatus = {
+      errors: 0,
+      warnings: 0,
+      nativeStatusCount: 1,
+      nativeStatuses: [
+        {
+          key: 'graphify',
+          text: 'graphify active · report available · update recommended',
+        },
+      ],
+    };
+    return state;
+  };
+  const rules = (lines: string[]): number[] =>
+    lines.flatMap((line, index) => (/^┈+$/u.test(line) ? [index] : []));
+  const subject = /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{27E9} /u;
+  const rule = '┈'.repeat(120);
+
+  // Sub-agent and warning: subject, ┈, fleet, ┈, warning, ┈, identity.
+  const both = withStatus();
+  both.fleet = [
+    { agent: 'scout', async: true, attention: false, toolClass: 'grepping' },
+  ];
+  const a = renderHeaderDeck(both, 120, plainTheme as never).map(plain);
+  assert.match(a[0] ?? '', subject, 'the subject leads');
+  assert.equal(a[1], rule);
+  assert.ok(a[2]?.includes('󰚩 scout'), 'the fleet follows the rule');
+  assert.equal(a[3], rule);
+  assert.ok(a[4]?.startsWith('🔔 '), 'the warning follows the fleet');
+  assert.equal(a[5], rule);
+  assert.ok(a.at(-1)?.startsWith('\u{F07B} '), 'identity closes');
+  assert.equal(a.length, 7);
+  assert.deepEqual(rules(a), [1, 3, 5]);
+
+  // Warning only: subject, ┈, warning, ┈, identity.
+  const b = renderHeaderDeck(withStatus(), 120, plainTheme as never).map(plain);
+  assert.deepEqual(rules(b), [1, 3]);
+  assert.ok(b[2]?.startsWith('🔔 '));
+  assert.equal(b.length, 5);
+
+  // Two sub-agents, no warning: subject, ┈, both rows, ┈, identity.
+  const two = titleFixture({ title: IDLE_TITLE });
+  two.fleet = [
+    { agent: 'scout', async: true, attention: false },
+    { agent: 'reviewer', async: true, attention: false },
+  ];
+  const c = renderHeaderDeck(two, 120, plainTheme as never).map(plain);
+  assert.deepEqual(rules(c), [1, 4]);
+  assert.ok(c[2]?.includes('󰚩 scout') && c[3]?.includes('󰚩 reviewer'));
+  assert.equal(c.length, 6);
+
+  // Neither: subject, ┈, identity.
+  const d = renderHeaderDeck(
+    titleFixture({ title: IDLE_TITLE }),
+    120,
+    plainTheme as never,
+  ).map(plain);
+  assert.deepEqual(rules(d), [1]);
+  assert.equal(d.length, 3);
+});
+
+test('renderFramedDeck prepends the solid rule in the thinking color; the rows are untouched', () => {
+  const colors: string[] = [];
+  const theme = {
+    fg: (name: string, text: string) => {
+      colors.push(`${name}:${text}`);
+      return text;
+    },
+    bold: (text: string) => text,
+  };
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.thinking = 'low';
+  const framed = renderFramedDeck(state, 120, theme as never);
+  assert.equal(plain(framed[0] ?? ''), '─'.repeat(120), 'the frame rule leads');
+  assert.ok(
+    colors.includes(`thinkingLow:${'─'.repeat(120)}`),
+    'the rule wears the thinking color, like the editor border',
+  );
+  const rows = renderHeaderDeck(state, 120, plainTheme as never).map(plain);
+  assert.deepEqual(
+    framed.slice(1).map(plain),
+    rows,
+    'rows untouched beneath the frame',
+  );
+  assert.deepEqual(renderFramedDeck(state, 0, plainTheme as never), []);
+});
+
+test('round 12: telemetry tiles wear their own hues — context green, quota amber, machine grey, mcp by state, cost violet, model blue', () => {
+  const seen: Array<{ color: string; text: string }> = [];
+  const theme = {
+    fg: (name: string, text: string) => {
+      seen.push({ color: name, text: plain(text) });
+      return text;
+    },
+    bold: (text: string) => text,
+  };
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.contextPercent = 38;
+  state.footerTelemetry = {
+    totalCost: 5.16,
+    quotaWindows: [
+      { label: '5h', percent: 20, resetAt: Math.floor(Date.now() / 1000) + 30 * 60 },
+      { label: '7d', percent: 12 },
+    ],
+  } as never;
+  state.resources = {
+    cpuPercent: 48.2,
+    memoryBytes: 268 * 1024 * 1024,
+    cpuWarning: false,
+    memoryWarning: false,
+  };
+  state.mcp = { healthy: 3, total: 3 };
+  renderHeaderDeck(state, 160, theme as never);
+  const has = (color: string, needle: string): boolean =>
+    seen.some((entry) => entry.color === color && entry.text.includes(needle));
+  assert.ok(has('accent', 'GPT-5.6 Sol'), 'the model stays accent blue');
+  assert.ok(has('success', '38%'), 'context wears success');
+  assert.equal(
+    has('accent', '38%'),
+    false,
+    'context no longer hides in the accent blue',
+  );
+  assert.ok(has('warning', '20%'), 'a healthy quota window wears warning amber');
+  assert.ok(has('warning', '12%'), 'so does the calendar');
+  assert.ok(has('muted', '48.2%') && has('muted', '268M'), 'the machine wears muted');
+  assert.ok(has('success', '3/3'), 'healthy mcp wears success, like the chips');
+  assert.ok(has('borderAccent', '$5.16'), 'cost wears borderAccent');
+  // A degraded mcp reads as error, like the chips.
+  seen.length = 0;
+  state.mcp = { healthy: 2, total: 3 };
+  renderHeaderDeck(state, 160, theme as never);
+  assert.ok(has('error', '2/3'), 'degraded mcp wears error');
 });

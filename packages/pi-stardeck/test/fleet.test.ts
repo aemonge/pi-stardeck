@@ -7,6 +7,7 @@ import {
   fleetEventNames,
   fleetRowsFromStatusReply,
   fleetToolClass,
+  formatElapsed,
   parseFleetProgress,
   parseFleetSnapshot,
   renderFleetRows,
@@ -29,6 +30,9 @@ function row(overrides: Partial<FleetRow> = {}): FleetRow {
 function snapshot(runs: unknown[]): unknown {
   return { kind: 'async-status-snapshot', version: 1, runs };
 }
+
+/** A fixed clock for every render assertion: elapsed is painted, never ticked. */
+const NOW = 1_800_000_000_000;
 
 // --- tool-name → class ------------------------------------------------------
 
@@ -70,17 +74,20 @@ test('running and queued runs become rows; terminal states do not', () => {
   assert.ok(rows.every(({ async }) => async));
 });
 
-test('a run row carries only agent, flags, class, and counts — never ids, goals, or times', () => {
+test('a run row keeps agent, flags, class, counts, model, effort, and its two clocks — never ids, roles, or goals', () => {
   const rows = parseFleetSnapshot(
     snapshot([
       {
         id: 'run-secret',
         kind: 'subagent',
         label: 'scout',
+        role: 'task-1',
         goal: 'PROMPT MUST NOT LEAK',
         state: 'running',
         startedAt: 1_700_000_000_000,
         updatedAt: 1_700_000_001_000,
+        model: 'zai/glm-5.4',
+        thinking: 'high',
         activity: {
           state: 'active',
           currentTool: 'grep',
@@ -100,8 +107,66 @@ test('a run row carries only agent, flags, class, and counts — never ids, goal
       toolClass: 'grepping',
       turnCount: 2,
       toolCount: 4,
+      model: 'zai/glm-5.4',
+      effort: 'high',
+      startedAt: 1_700_000_000_000,
+      lastActivityAt: 1_700_000_000_500,
     },
   ]);
+});
+
+test('a lane row keeps model, effort, start time, and the token split when sent', () => {
+  // pi-subagents 0.90.0 sends a workflow child's `tokens` as a bare total; a
+  // usage record is read for its `input`/`output` only when they are numbers.
+  const rows = parseFleetSnapshot(
+    snapshot([
+      {
+        label: 'scout, reviewer',
+        state: 'running',
+        children: [
+          {
+            name: 'task-1 · Goal: SECRET (scout)',
+            state: 'running',
+            model: 'zai/glm-5.4',
+            thinking: 'high',
+            startedAt: 1_797_000_000_000,
+            tokens: { input: 30_000, output: 1_729, total: 31_729, window: 5_000 },
+            activity: 'tool read',
+          },
+          {
+            name: 'task-2 (reviewer)',
+            state: 'running',
+            startedAt: -5,
+            tokens: 6_300,
+            activity: { lastActivityAt: 1_797_000_000_500 },
+          },
+        ],
+      },
+    ]),
+  );
+  assert.deepEqual(rows, [
+    {
+      agent: 'scout',
+      async: true,
+      attention: false,
+      toolClass: 'reading',
+      model: 'zai/glm-5.4',
+      effort: 'high',
+      startedAt: 1_797_000_000_000,
+      tokens: 31_729,
+      tokensIn: 30_000,
+      tokensOut: 1_729,
+    },
+    {
+      agent: 'reviewer',
+      async: true,
+      attention: false,
+      tokens: 6_300,
+      lastActivityAt: 1_797_000_000_500,
+    },
+  ]);
+  const text = plain(renderFleetRows(rows, 120, plainTheme as never, NOW).join('\n'));
+  assert.equal(text.includes('SECRET'), false);
 });
 
 test('workflow lanes become rows from the snapshot children — agent only, never the goal text', () => {
@@ -244,8 +309,11 @@ test('rows take their names from the fleet DTO and their activity from the snaps
             key: 'fleet-2',
             agent: 'scout',
             role: 'task-1',
+            goal: 'SECRET GOAL',
             startedAt: 2,
-            tokens: { total: 31_729 },
+            model: 'zai/glm-5.4',
+            effort: 'high',
+            tokens: { input: 30_000, output: 1_729, total: 31_729, window: 5_000 },
           },
           {
             key: 'fleet-3',
@@ -277,7 +345,8 @@ test('rows take their names from the fleet DTO and their activity from the snaps
       },
     },
   };
-  assert.deepEqual(fleetRowsFromStatusReply(reply), [
+  const rows = fleetRowsFromStatusReply(reply);
+  assert.deepEqual(rows, [
     {
       agent: 'scout',
       async: true,
@@ -286,9 +355,17 @@ test('rows take their names from the fleet DTO and their activity from the snaps
       turnCount: 2,
       toolCount: 4,
       tokens: 31_729,
+      tokensIn: 30_000,
+      tokensOut: 1_729,
+      model: 'zai/glm-5.4',
+      effort: 'high',
+      startedAt: 2,
     },
-    { agent: 'reviewer', async: true, attention: false, tokens: 12_000 },
+    { agent: 'reviewer', async: true, attention: false, tokens: 12_000, startedAt: 3 },
   ]);
+  const text = plain(renderFleetRows(rows, 120, plainTheme as never, NOW).join('\n'));
+  assert.equal(text.includes('SECRET'), false);
+  assert.equal(text.includes('task-1'), false, 'the role is never a row field');
 });
 
 test('one row per agent: duplicate and fallback-named fleet entries never count', () => {
@@ -413,6 +490,7 @@ test('an anonymous run lends its counts to the fleet row that started with it', 
       turnCount: 11,
       toolCount: 36,
       tokens: 90_000,
+      startedAt: 1_797_000,
     },
   ]);
 });
@@ -431,7 +509,7 @@ test('without the fleet capability the snapshot rows stand alone', () => {
 
 // --- foreground details.progress[] → rows ----------------------------------
 
-test('foreground progress rows keep agent, status, class, and counts only', () => {
+test('foreground progress rows keep agent, status, class, counts, model, effort, and clocks — never the prompt, arguments, or output', () => {
   const rows = parseFleetProgress([
     {
       index: 0,
@@ -445,9 +523,16 @@ test('foreground progress rows keep agent, status, class, and counts only', () =
       recentOutput: ['child output must not leak'],
       recentOutputLines: ['nor this'],
       currentToolArgs: 'nor this',
+      currentToolStartedAt: 1_800_000_030_000,
       toolCount: 7,
       tokens: 3_100,
+      inputTokens: 2_900,
+      outputTokens: 200,
       durationMs: 41_000,
+      progressUpdatedAt: 1_800_000_041_000,
+      lastActivityAt: 1_800_000_040_000,
+      model: 'zai/glm-5.4',
+      thinking: 'high',
     },
     { index: 1, agent: 'scout', status: 'pending' },
     { index: 2, agent: 'done-one', status: 'completed' },
@@ -461,9 +546,88 @@ test('foreground progress rows keep agent, status, class, and counts only', () =
       toolClass: 'editing',
       toolCount: 7,
       tokens: 3_100,
+      tokensIn: 2_900,
+      tokensOut: 200,
+      model: 'zai/glm-5.4',
+      effort: 'high',
+      startedAt: 1_800_000_000_000,
+      lastActivityAt: 1_800_000_040_000,
     },
     { agent: 'scout', async: false, attention: false },
   ]);
+});
+
+test('a foreground start time is progressUpdatedAt − durationMs, and only when that math holds', () => {
+  const startedAt = (entry: Record<string, unknown>): number | undefined =>
+    parseFleetProgress([entry])[0]?.startedAt;
+  assert.equal(
+    startedAt({
+      agent: 'a',
+      status: 'running',
+      progressUpdatedAt: 1_800_000_041_000,
+      durationMs: 41_000,
+    }),
+    1_800_000_000_000,
+  );
+  assert.equal(
+    startedAt({
+      agent: 'a',
+      status: 'running',
+      progressUpdatedAt: 5_000,
+      durationMs: 0,
+    }),
+    5_000,
+  );
+  assert.equal(
+    startedAt({
+      agent: 'a',
+      status: 'running',
+      progressUpdatedAt: 5_000,
+      durationMs: 5_000,
+    }),
+    0,
+  );
+  // A missing stamp, a missing duration, a duration that predates the stamp,
+  // or a non-number: an undated run shows no elapsed, and the key stays absent.
+  assert.equal(
+    startedAt({ agent: 'a', status: 'running', durationMs: 41_000 }),
+    undefined,
+  );
+  assert.equal(
+    startedAt({ agent: 'a', status: 'running', progressUpdatedAt: 1_800_000_041_000 }),
+    undefined,
+  );
+  assert.equal(
+    startedAt({
+      agent: 'a',
+      status: 'running',
+      progressUpdatedAt: 1_000,
+      durationMs: 5_000,
+    }),
+    undefined,
+  );
+  assert.equal(
+    startedAt({
+      agent: 'a',
+      status: 'running',
+      progressUpdatedAt: 'x',
+      durationMs: 41_000,
+    }),
+    undefined,
+  );
+  assert.equal(
+    startedAt({
+      agent: 'a',
+      status: 'running',
+      progressUpdatedAt: 5_000,
+      durationMs: -1,
+    }),
+    undefined,
+  );
+  assert.deepEqual(
+    parseFleetProgress([{ agent: 'a', status: 'running', durationMs: 41_000 }]),
+    [{ agent: 'a', async: false, attention: false }],
+  );
 });
 
 test('a foreground row classifies the tool in flight before the last finished one', () => {
@@ -571,6 +735,25 @@ test('the handshake yields the advertised names from a ping reply or the bare re
   assert.deepEqual(fleetEventNames(undefined), []);
 });
 
+// --- elapsed ---------------------------------------------------------------
+
+test('elapsed paints m:ss under an hour and h:mm:ss from one hour', () => {
+  assert.equal(formatElapsed(0), '0:00');
+  assert.equal(formatElapsed(999), '0:00');
+  assert.equal(formatElapsed(41_000), '0:41');
+  assert.equal(formatElapsed(725_000), '12:05');
+  assert.equal(formatElapsed(3_599_999), '59:59');
+  assert.equal(formatElapsed(3_600_000), '1:00:00');
+  assert.equal(formatElapsed(3_784_000), '1:03:04');
+  assert.equal(formatElapsed(36_000_000), '10:00:00');
+});
+
+test('a negative or non-finite elapsed paints nothing', () => {
+  assert.equal(formatElapsed(-1), undefined);
+  assert.equal(formatElapsed(Number.NaN), undefined);
+  assert.equal(formatElapsed(Number.POSITIVE_INFINITY), undefined);
+});
+
 // --- renderer ---------------------------------------------------------------
 
 test('no rows render no lines', () => {
@@ -623,11 +806,109 @@ test('narrow frames compact to one line of names with the overflow', () => {
   const rows = ['scout', 'reviewer', 'worker'].map((agent) => row({ agent }));
   const lines = renderFleetRows(rows, 72, plainTheme as never).map(plain);
   assert.equal(lines.length, 1);
-  assert.equal(lines[0], '󰚩 scout › 󰚩 reviewer › +1');
+  assert.equal(lines[0], '󰚩 scout   󰚩 reviewer › +1');
   assert.equal(
     renderFleetRows([row()], 72, plainTheme as never).map(plain)[0],
     '󰚩 scout',
   );
+});
+
+test('a compact name trails its elapsed and model — never effort — against the clock passed in', () => {
+  const rows = [
+    row({ startedAt: NOW - 41_000, model: 'zai/glm-5.4', effort: 'high' }),
+    row({
+      agent: 'reviewer',
+      startedAt: NOW + 5_000,
+      model: 'openrouter/anthropic/claude-sonnet-4-5',
+    }),
+  ];
+  const [line] = renderFleetRows(rows, 72, plainTheme as never, NOW).map(plain);
+  // The reviewer's start is still in the future: no elapsed, but its model shows.
+  assert.equal(line, '󰚩 scout › 0:41 › glm-5.4   󰚩 reviewer › claude-sonnet-4-5');
+});
+
+test('a wide row trails with elapsed, model, and effort painted against the clock passed in', () => {
+  const scout = row({
+    toolClass: 'reading',
+    turnCount: 2,
+    toolCount: 6,
+    tokens: 12_400,
+    startedAt: NOW - 41_000,
+    model: 'zai/glm-5.4',
+    effort: 'high',
+  });
+  const [line] = renderFleetRows([scout], 120, plainTheme as never, NOW).map(plain);
+  assert.match(
+    line ?? '',
+    /^󰚩 scout {2}async {2,}󰗚 reading {2,}turn 2 › 6 tools › 󰆆 12\.4K › 0:41 › glm-5\.4 › high$/u,
+  );
+  // The clock is the caller's: the same row ages when `now` moves.
+  const [later] = renderFleetRows([scout], 120, plainTheme as never, NOW + 60_000).map(
+    plain,
+  );
+  assert.ok(later?.endsWith('› 1:41 › glm-5.4 › high'), later);
+});
+
+test('elapsed is omitted when the start is missing or still in the future', () => {
+  const future = row({ startedAt: NOW + 1_000, model: 'zai/glm-5.4', effort: 'high' });
+  const [line] = renderFleetRows([future], 120, plainTheme as never, NOW).map(plain);
+  // `glm-5.4` leads the trail here: no `›` precedes it, and no elapsed does either.
+  assert.ok(line?.endsWith('glm-5.4 › high'), line);
+  assert.equal(/\d+:\d\d/u.test(line ?? ''), false);
+  // No start at all: model and effort still paint, elapsed never does.
+  const [undated] = renderFleetRows(
+    [row({ model: 'zai/glm-5.4', effort: 'high' })],
+    120,
+    plainTheme as never,
+    NOW,
+  ).map(plain);
+  assert.ok(undated?.endsWith('glm-5.4 › high'), undated);
+  assert.equal(/\d+:\d\d/u.test(undated ?? ''), false);
+  // An epoch of 0 is no start either — it would otherwise paint the whole
+  // of Unix time as the elapsed.
+  const [zero] = renderFleetRows(
+    [row({ startedAt: 0, model: 'zai/glm-5.4' })],
+    120,
+    plainTheme as never,
+    NOW,
+  ).map(plain);
+  assert.ok(zero?.endsWith('glm-5.4'), zero);
+  assert.equal(/\d+:\d\d/u.test(zero ?? ''), false);
+});
+
+test('tokens paint without a trailing .0: 12K, 48.9K, 1.25M', () => {
+  const paint = (tokens: number): string =>
+    renderFleetRows([row({ tokens })], 120, plainTheme as never, NOW)
+      .map(plain)
+      .join('');
+  assert.ok(paint(12_000).endsWith('󰆆 12K'), paint(12_000));
+  assert.ok(paint(48_900).endsWith('󰆆 48.9K'), paint(48_900));
+  assert.ok(paint(1_250_000).endsWith('󰆆 1.25M'), paint(1_250_000));
+  assert.equal(paint(12_000).includes('12.0K'), false);
+});
+
+test('a long trail yields from its front and the overflow count is never what yields', () => {
+  const rows = ['scout', 'reviewer', 'worker'].map((agent) =>
+    row({
+      agent,
+      toolClass: 'reading',
+      turnCount: 2,
+      toolCount: 6,
+      tokens: 12_400,
+      startedAt: NOW - 41_000,
+      model: 'zai/glm-5.4',
+      effort: 'high',
+    }),
+  );
+  const lines = renderFleetRows(rows, 86, plainTheme as never, NOW).map(plain);
+  assert.equal(lines.length, FLEET_ROW_CAP);
+  // At 86 columns the counts yield first; elapsed, model, and effort survive with `+1`.
+  assert.ok(
+    lines.at(-1)?.includes('󰆆 12.4K › 0:41 › glm-5.4 › high › +1'),
+    lines.at(-1),
+  );
+  assert.equal(lines.at(-1)?.includes('turn 2'), false);
+  for (const line of lines) assert.ok(visibleWidth(line) <= 86);
 });
 
 test('a narrow wide-frame row drops the trail before the agent and stays within width', () => {
@@ -672,10 +953,18 @@ test('guard: with an ANSI theme no fleet line ever exceeds its width', () => {
       turnCount: 12,
       toolCount: 345,
       tokens: 1_234_567,
+      startedAt: 1_797_000_000_000,
+      model: 'openrouter/anthropic/claude-sonnet-4-5',
+      effort: 'high',
     }),
   );
   for (let width = 1; width <= 160; width += 1) {
-    for (const line of renderFleetRows(rows, width, theme as never)) {
+    for (const line of renderFleetRows(
+      rows,
+      width,
+      theme as never,
+      1_797_000_041_000,
+    )) {
       assert.ok(visibleWidth(line) <= width, `width ${width}: ${visibleWidth(line)}`);
     }
   }

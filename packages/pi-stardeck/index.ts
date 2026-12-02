@@ -42,11 +42,7 @@ import {
   type ProcessTreeSample,
   type ResourceTelemetry,
 } from './src/process-resources.ts';
-import {
-  renderHeaderDeck,
-  renderWarningLine,
-  type HeaderDeckState,
-} from './src/deck.ts';
+import { renderFramedDeck, type HeaderDeckState } from './src/deck.ts';
 import {
   fleetEventNames,
   fleetRowsFromStatusReply,
@@ -55,7 +51,6 @@ import {
 } from './src/fleet.ts';
 
 const WIDGET_KEY = 'galactica.work-identity';
-const WIDGET_KEY_WARNING = 'galactica.deck-warning';
 const PI_STATUS_SOURCE_CHANNEL = 'pi-stardeck:status-source/v1';
 // pi-subagents in-process RPC (its docs/extension-api.md). The feed speaks
 // only this contract; nothing else about pi-subagents is assumed.
@@ -549,9 +544,8 @@ export default function galacticaContextHeader(
     activeCwd = ctx.cwd;
     void refreshGit();
 
-    // One width-free state builder feeds both surfaces of the cockpit
-    // (move-warning-below-prompt): the deck above the editor and the
-    // warning line below it read the same live truth.
+    // One width-free state builder feeds the deck — rows and warning band
+    // alike (round 12) — and the editor-deck surface, from one live truth.
     const deckState = (): HeaderDeckState => {
       const usage = ctx.getContextUsage();
       const contextWindow = usage?.contextWindow ?? ctx.model?.contextWindow;
@@ -587,12 +581,7 @@ export default function galacticaContextHeader(
 
     const renderDeck = (width: number, theme: Theme): string[] => {
       if (width <= 0) return [];
-      return renderHeaderDeck(deckState(), width, theme);
-    };
-
-    const renderWarning = (width: number, theme: Theme): string[] => {
-      if (width <= 0) return [];
-      return renderWarningLine(deckState(), width, theme);
+      return renderFramedDeck(deckState(), width, theme);
     };
 
     // Both surfaces read the same rows, so both start the feed — after any
@@ -622,20 +611,16 @@ export default function galacticaContextHeader(
         };
       };
 
-    // The deck rides above the editor (galactica.work-identity); the
-    // aggregated warning speaks below the prompt
-    // (galactica.deck-warning, move-warning-below-prompt 2026-11-11).
+    // One widget rides above the editor (galactica.work-identity): the
+    // framed deck, warning band included (round 12 — the below-prompt
+    // warning widget of move-warning-below-prompt is retired).
     ctx.ui.setWidget(WIDGET_KEY, widgetComponent(renderDeck), {
       placement: 'aboveEditor',
-    });
-    ctx.ui.setWidget(WIDGET_KEY_WARNING, widgetComponent(renderWarning), {
-      placement: 'belowEditor',
     });
 
     clearWidget = () => {
       requestRender = undefined;
       ctx.ui.setWidget(WIDGET_KEY, undefined);
-      ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
     };
   });
 

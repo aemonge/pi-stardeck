@@ -190,9 +190,9 @@ function titleBandLines(
   return bandWrap(titles.join(' › '), wrapWidth, theme, selectionColor);
 }
 
-/** The theme's per-level thinking color, the same table Pi's editor border
- * reads: low accent, medium cyan, high purple, xhigh orange, max red, off
- * dim. Unknown levels keep the deck's violet. */
+/** The theme's per-level thinking color — the same table Pi's editor border
+ * reads in thinking mode (`thinkingOff` … `thinkingMax`; the ramp itself
+ * lives in the theme). Unknown levels keep the deck's violet. */
 function thinkingColor(level: string | undefined): string {
   const known = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   return level && known.has(level)
@@ -434,9 +434,9 @@ export function renderWarningLine(
   width: number,
   theme: Theme,
 ): string[] {
-  // Human-directed 2026-11-11 (move-warning-below-prompt): the warning
-  // speaks below the editor prompt — standalone, no seam — and stays
-  // silent when there is nothing to say.
+  // Round 12: the warning band's content — `renderHeaderDeck` places it
+  // under the fleet band and closes it with the deck's dotted rule; silent
+  // when there is nothing to say.
   const boundedWidth = Math.max(0, Math.floor(width));
   if (boundedWidth === 0) return [];
   const warning = warningText(state, theme);
@@ -461,8 +461,10 @@ function machineCornerSegments(
   const processGroup: string[] = [];
   const resources = state.resources;
   if (resources) {
+    // Round 12 (Human: "they feel so equal"): the machine wears muted so the
+    // tiles read by meaning; a resource warning still escalates to warning.
     const resourceColor =
-      resources.cpuWarning || resources.memoryWarning ? 'warning' : 'accent';
+      resources.cpuWarning || resources.memoryWarning ? 'warning' : 'muted';
     processGroup.push(
       color(theme, resourceColor, `\u{F035B} ${formatDeckCpu(resources.cpuPercent)}`),
     );
@@ -475,8 +477,13 @@ function machineCornerSegments(
     );
   }
   if (state.mcp) {
+    // State, like the chips: all healthy reads success, anything less error.
     processGroup.push(
-      color(theme, 'accent', `${state.mcp.healthy}/${state.mcp.total}`),
+      color(
+        theme,
+        state.mcp.healthy === state.mcp.total ? 'success' : 'error',
+        `${state.mcp.healthy}/${state.mcp.total}`,
+      ),
     );
   }
   const costGroup: string[] = [];
@@ -487,15 +494,15 @@ function machineCornerSegments(
 
 /** Context (+ compaction summary count) tiles — simplify-deck-band moved
  * them out of the machine tail into the engine cluster, where the model
- * cluster reads as one global group. Warning at ≥ 85% (the threshold the
- * context tile carried engine-left). */
+ * cluster reads as one global group. Success below, warning at ≥ 85% (the
+ * threshold the context tile carried engine-left), dim when unknown. */
 function contextTiles(state: HeaderDeckState, theme: Theme): string[] {
   const ctxColor =
     state.contextPercent !== undefined && state.contextPercent >= 85
       ? 'warning'
       : state.contextPercent === undefined
         ? 'dim'
-        : 'accent';
+        : 'success';
   const tiles: string[] = [];
   if (state.contextPercent !== undefined) {
     tiles.push(
@@ -549,7 +556,9 @@ function simpleQuotaTile(state: HeaderDeckState, theme: Theme): string {
   if (windows.length === 0) {
     const quota = telemetry.quotaPercent;
     if (quota === undefined) return '';
-    const quotaColor = quota >= 80 ? 'error' : quota >= 60 ? 'warning' : 'accent';
+    // Round 12: the budget is amber at every healthy level and red from 80%
+    // used — the former 60% step no longer changes color.
+    const quotaColor = quota >= 80 ? 'error' : 'warning';
     return color(theme, quotaColor, ` ${formatDeckPercent(quota)}`);
   }
   // With windows, the long-range calendar tile joins the left group; the
@@ -558,7 +567,7 @@ function simpleQuotaTile(state: HeaderDeckState, theme: Theme): string {
   if (!calendar) return '';
   return color(
     theme,
-    calendar.percent >= 80 ? 'error' : calendar.percent >= 60 ? 'warning' : 'accent',
+    calendar.percent >= 80 ? 'error' : 'warning',
     `󰃰 ${calendar.label} ${formatDeckPercent(calendar.percent)}`,
   );
 }
@@ -582,7 +591,7 @@ function windowQuotaTiles(
     tiles.push(
       color(
         theme,
-        coding.percent >= 80 ? 'error' : coding.percent >= 60 ? 'warning' : 'accent',
+        coding.percent >= 80 ? 'error' : 'warning',
         coding.resetAt !== undefined
           ? `󰈸 ${formatDeckPercent(coding.percent)} › 󰅐 ${formatDeckCountdown(coding.resetAt, nowMs)}`
           : `󰈸 ${formatDeckPercent(coding.percent)}`,
@@ -595,7 +604,9 @@ function windowQuotaTiles(
 function costTile(state: HeaderDeckState, theme: Theme): string {
   const telemetry = state.footerTelemetry;
   if (!telemetry) return '';
-  return color(theme, 'accent', `󰜦 ${formatCost(telemetry.totalCost)}`);
+  // Round 12: money wears borderAccent — the one chrome key the theme can
+  // retune without touching any tile's meaning.
+  return color(theme, 'borderAccent', `󰜦 ${formatCost(telemetry.totalCost)}`);
 }
 
 function statusAlertTile(
@@ -723,15 +734,34 @@ export function renderHeaderDeck(
     machineRight.trimEnd(),
     boundedWidth,
   );
-  // fleet-rows (round 4; Human verdict 2026-12-02): the fleet sits ABOVE
-  // the deck — the rows first, then their own dotted rule, then the subject
-  // line; nothing closes it below.
+  // Round 12 (Human verdict 2026-12-02, four live mockups): the subject
+  // leads; the fleet band and the warning band follow, each closed by its
+  // own dotted rule and absent when empty; identity closes. The block is
+  // framed on top by renderFramedDeck and below by the editor's border.
   const fleetLines = renderFleetRows(state.fleet ?? [], boundedWidth, theme);
+  const warningLines = renderWarningLine(state, boundedWidth, theme);
   const rows: string[] = [
-    ...(fleetLines.length > 0 ? [...fleetLines, dottedRule] : []),
     ...titleRows,
     dottedRule,
+    ...(fleetLines.length > 0 ? [...fleetLines, dottedRule] : []),
+    ...(warningLines.length > 0 ? [...warningLines, dottedRule] : []),
     identityLine,
   ];
   return rows.map((line) => fitWithoutDanglingSeparator(line, boundedWidth));
+}
+
+/** The deck the widget renders: the solid frame rule — the thinking color
+ * Pi's editor border reads at this level in thinking mode (bash mode paints
+ * Pi's border its own way; the deck has no bash-mode signal) — above the
+ * rows. Frame here, rows in renderHeaderDeck: a rule of the widget, not a
+ * row of the deck. */
+export function renderFramedDeck(
+  state: HeaderDeckState,
+  width: number,
+  theme: Theme,
+): string[] {
+  const boundedWidth = Math.max(0, Math.floor(width));
+  if (boundedWidth === 0) return [];
+  const rule = color(theme, thinkingColor(state.thinking), '─'.repeat(boundedWidth));
+  return [rule, ...renderHeaderDeck(state, boundedWidth, theme)];
 }

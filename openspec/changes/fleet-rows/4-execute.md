@@ -501,3 +501,69 @@ re-verified against the code before deletion.
   `── ⠦ Working (Ns) ──…── INSERT ─` at the bottom; then `/reload` and
   repeat. Optional hygiene, Human's call: `pi remove --local ..` (needs
   `ALLOW PI CONFIG`).
+
+## Round 12 (Human, 2026-12-02): subject first, the warning joins the deck, a frame rule, FleetRow v2
+
+- Verdict (Human, four live mockups): the subject line leads; the fleet
+  band and the warning band follow, each closed by its own dotted rule and
+  absent when empty; identity closes. A solid rule frames the block on top
+  (the editor's own border closes it below). Reverses round 10's "fleet
+  above the deck" and archived move-warning-below-prompt (2026-11-11).
+- Verdict (Human): "whatever pi-subagents provides, this repo is pure
+  cosmetics" — FleetRow v2 carries the DTO's safe fields (`model`, `effort`,
+  token split, `startedAt`, `lastActivityAt`; `durationMs` is consumed to
+  date a foreground row, never carried); elapsed is
+  painted at render (`now − startedAt`), never scheduled. Goal line amended:
+  "no clock" → "no timer". Still out: ids, paths, prompts, output,
+  `goal`/`role`/`progressText`.
+- Verdict (Human, iterated live over five rounds — "Solarized with a
+  gruvbox spin", then "a gradation, not strong steps", then "max is the
+  violet, I hate red"): accent stays the original blue `#076678`; the
+  thinking ramp is one gradation built in OKLCH — ~35° hue steps, lightness
+  pinned near 0.5 so every level clears AA on `#f2e5bc`, chroma rising
+  0.03 → 0.15: off `#597374` gray-teal › minimal `#428078` teal ›
+  low `#397247` green › medium `#636b1d` olive › high `#84611b` amber ›
+  xhigh `#a34f24` rust › max `#6b56b9` violet. Rejected on the way:
+  `#458588` (pale — 33% sat), teal `#0b6e6e` for low, a violet-in-the-middle
+  ramp that broke the heat order, and a crimson cap. Pi config edit under
+  `ALLOW PI CONFIG` (`~/.pi/agent/themes/ramona-gruvbox-light-strong.json`),
+  outside the repo; `accent` also repaints Pi's mdHeading/toolTitle/mdLink/
+  syntaxFunction.
+- Design: one widget. `renderHeaderDeck` emits `[subject, ┈, fleet…, ┈?,
+  warning?, ┈?, identity]`; the warning reuses `warningText` (no new wire);
+  the below-editor widget `galactica.deck-warning` is deleted.
+  `renderFramedDeck` prepends the solid rule (thinking color — the one Pi's
+  editor border reads in thinking mode; bash mode paints Pi's border its own
+  way and the deck has no bash-mode signal) — frame at the widget, rows in
+  the renderer, so deck row indices hold. Fleet rows: wide `󰚩 scout  async  󰗚 reading   turn 2 › 6
+  tools › 󰆆 12K › 0:41 › glm-5.4 › high` (trail yields from the front, `+N`
+  kept), compact `󰚩 scout › 0:41 › glm-5.4`. `startedAt` is derived only
+  from fields pi-subagents dates (`startedAt`, or `progressUpdatedAt −
+  durationMs`); an undated run shows no elapsed. Elapsed `m:ss`, `h:mm:ss`
+  from one hour; `renderFleetRows` takes `now` for deterministic tests.
+- Steps: (1) fleet.ts + fleet.test.ts RED→GREEN (worker lane); (2) deck.ts +
+  index.ts + deck.test.ts + surface.test.ts RED→GREEN (main); (3) theme edit;
+  (4) gates + baseline `--write`; (5) reviewer; (6) Human live check of the
+  four states, an elapsed advancing while a child runs, and bash mode's
+  border color beside the frame.
+- Review (reviewer, synchronous, before commit): fix-first → both Importants
+  taken — `fleet-rows/.openspec.yaml` goal amended to "no timer, no
+  prompts"; `packages/pi-stardeck/README.md` redrawn as the framed block
+  with the FleetRow v2 vocabulary. Minors taken — stale comments in deck.ts
+  (the old palette enumeration, "speaks below the prompt"), bash-mode
+  wording here and in code, an epoch-0 `startedAt` paints no elapsed (test),
+  `12K` not `12.0K` (test). Noted, not taken: compact `+N` truncation and
+  compact styling parity (pre-existing), an `effort` length cap, run-level
+  `tokens` left unread (pi-subagents emits it only on workflow children),
+  `scripts/warning-preview.mjs` narration (preview tooling; still runs).
+- Human live validation 2026-12-02 ("restarted and feel right!"): the four
+  states and the frame hold; the "blank row" in the Human's paste was the
+  warning band's bell all along — the paste had dropped the glyph.
+- Verdict (Human: "the model/context/quota and cpu/memory/cost feel so
+  equal"): one key per meaning — context `success` (warning ≥ 85%, dim when
+  unknown), quota windows and calendar `warning` at every healthy level and
+  `error` from 80% used (the former 60% amber step no longer changes color),
+  cpu/memory `muted` (resource warnings still `warning`), mcp `success` when
+  all healthy else `error` (the chips' law), cost `borderAccent`; the model
+  stays `accent`. Theme: `colors.borderAccent` → `#6b56b9` violet under the
+  same `ALLOW PI CONFIG`. Test RED→GREEN: one key pinned per tile.

@@ -1,6 +1,6 @@
 schema: spec
 created: 2026-12-01
-goal: Live pi-subagents rows inside the Header Deck; no clock, no prompts.
+goal: Live pi-subagents rows inside the Header Deck; no timer, no prompts.
 
 x-status: approved
 x-created_by: assistant

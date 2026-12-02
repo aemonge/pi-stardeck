@@ -4,37 +4,48 @@ A dependency-free Pi extension that coordinates the prompt information architect
 through Pi's supported widget and event APIs.
 
 ```text
+────────────────────────────────────────────────────────────────────────
 󰆧 󰓦 󱁉 󰒘 ⟩ Stabilize runtime and focus in the cockpit              󰚩 Opus › high ⟩ 󰆆 38% › 󰎞 2 ⟩ 󰃰 42%
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰴻 ~/projects/example ⟩ main › +0 ~1 ?1       󰅙 1 › 󰱱 2 ⟩ /pi-status ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
+󰚩 scout  async        󰗚 reading                turn 2 › 4 tools › 󰆆 22.3K › 0:41 › opus › high
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 scout  async        󰗚 reading                turn 2 › 4 tools › 󰆆 22.3K
+🔔 graphify active · report available · update recommended
+┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+󰴻 ~/projects/example ⟩ main › +0 ~1 ?1       󰅙 1 › 󰱱 2 ⟩ /pi-status ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
+────────────────────────────────────────────────────────────────────────
 ```
 
-The deck is two lines and a rule, and nothing sits behind a toggle:
+The deck is a framed block — a solid rule above, Pi's own editor rule below — and
+nothing sits behind a toggle:
 
-1. **Line 1** — identity and companion chips lead, then the Human-owned subject; the
+1. **Subject line** — identity and companion chips lead, then the Human-owned subject; the
    engine cluster closes the right end: model › thinking ⟩ context › compactions ⟩ quota.
-2. **Line 2** — the project path and Git segment; the severity alert (with `/pi-status`)
+2. **Fleet band** — only while `pi-subagents` has live children: one row per running
+   child, closed by its own dotted rule.
+3. **Warning band** — only while there is something to say: the aggregated notices as one
+   row, closed by its own dotted rule.
+4. **Identity line** — the project path and Git segment; the severity alert (with `/pi-status`)
    and the machine tail close the right end: CPU › memory › MCP › cost, after the coding
    window's flame when the footer reports quota windows.
-3. **Fleet rows** — only while `pi-subagents` has live children: a dotted rule, then one
-   row per running child. Pi's own editor rule closes the deck.
 
 Two laws keep the frame honest. The engine cluster compacts right-to-left (quota, then
 compactions, then context — model › thinking last) and renders only when the subject is
 *identical* with and without it: the subject never wraps, loses a word, or gets cut for
 chrome. The machine tail yields right-to-left so the identity row never drops. Below
 about 24 cells of subject room the cluster yields entirely. The deck registers no
-command of its own.
+command of its own. Telemetry tiles read by meaning, each through its own theme key —
+context `success`, quota windows `warning` (red from 80% used), CPU and memory `muted`,
+MCP `success` or `error` by state, cost `borderAccent`, the model `accent` — so every
+hue stays yours to retune in the theme.
 
 ## Fleet rows
 
 With [pi-subagents](https://www.npmjs.com/package/pi-subagents) installed, each running
 child renders as one row — agent name, the tool class in flight (`reading`, `grepping`,
-`bash`, `editing`), turn and tool counts, tokens, and `[needs you]` when a child asks
-for the Human. Rows come from that package's documented host contract: its fleet records
-name the rows, its status snapshot enriches them, and its events trigger coalesced
+`bash`, `editing`), turn and tool counts, tokens, elapsed time, model and effort — whatever
+that package reports; the deck paints it and never times it — and `[needs you]` when a
+child asks for the Human. Rows come from that package's documented host contract: its fleet
+records name the rows, its status snapshot enriches them, and its events trigger coalesced
 reads. Prompts, tool arguments, run ids, and child output never reach the deck, and an
 anonymous lane never renders. Rows on screen carry a lease — 30 seconds after the last
 read the deck re-reads, and a read that fails or goes unanswered clears them — so a
