@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import galacticaContextHeader, { installEmptyDeckFooter } from '../index.ts';
+import { FLEET_LIVE_CHANNEL } from '../src/gauge.ts';
 
 test('deck mode captures native statuses through an otherwise empty footer', () => {
   const footerFactories: unknown[] = [];
@@ -347,5 +348,148 @@ test('deck mode registers one framed deck above the editor; the warning rides th
   // The re-entry above armed fresh timers — close the session again so
   // the runner never waits on a leaked interval.
   handlers.get('session_shutdown')?.[0]?.({});
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('the deck publishes the fleet-live signal on flips only — foreground and async children alike', async () => {
+  const handlers = new Map<string, Array<(event: unknown, ctx?: unknown) => void>>();
+  const sharedHandlers = new Map<string, Array<(message: unknown) => void>>();
+  const emitted: Array<{ channel: string; message: unknown }> = [];
+  const pi = {
+    events: {
+      on(channel: string, handler: (message: unknown) => void) {
+        const current = sharedHandlers.get(channel) ?? [];
+        current.push(handler);
+        sharedHandlers.set(channel, current);
+        return () => {};
+      },
+      emit(channel: string, message: unknown) {
+        emitted.push({ channel, message });
+        for (const handler of sharedHandlers.get(channel) ?? []) handler(message);
+      },
+    },
+    on(name: string, handler: (event: unknown, ctx?: unknown) => void) {
+      const current = handlers.get(name) ?? [];
+      current.push(handler);
+      handlers.set(name, current);
+    },
+    registerCommand() {},
+    exec: async () => ({ code: 1, stdout: '', stderr: '' }),
+    getThinkingLevel: () => 'high',
+  };
+  const ctx = {
+    mode: 'tui',
+    hasUI: true,
+    cwd: '/tmp/project',
+    model: { name: 'Test Model', contextWindow: 100_000 },
+    getContextUsage: () => ({ percent: 25, tokens: 25_000 }),
+    sessionManager: {
+      getBranch: () => [],
+      getSessionId: () => '01a157fd-382e-72a8-ba81-26a10cf103ef',
+    },
+    ui: {
+      setWorkingVisible() {},
+      setFooter() {},
+      setWidget() {},
+    },
+  };
+  galacticaContextHeader(pi as never);
+  handlers.get('session_start')?.[0]?.({}, ctx);
+  const live = () =>
+    emitted
+      .filter(({ channel }) => channel === FLEET_LIVE_CHANNEL)
+      .map(({ message }) => message);
+  // pi-subagents' documented RPC: answer the latest `method` request.
+  const reply = (method: string, data: unknown): void => {
+    const request = emitted
+      .filter(
+        ({ channel, message }) =>
+          channel === 'subagents:rpc:v1:request' &&
+          (message as { method?: string }).method === method,
+      )
+      .at(-1)?.message as { requestId?: string } | undefined;
+    assert.ok(request?.requestId, `a ${method} request was sent`);
+    for (const handler of sharedHandlers.get(
+      `subagents:rpc:v1:reply:${request?.requestId}`,
+    ) ?? []) {
+      handler({ version: 1, requestId: request?.requestId, success: true, data });
+    }
+  };
+  // The feed coalesces bursts (250 ms) before it reads the status.
+  const settleFeed = () => new Promise((resolve) => setTimeout(resolve, 320));
+  const progress = (toolCount?: number) => ({
+    toolName: 'subagent',
+    toolCallId: 'call-1',
+    partialResult: {
+      details: {
+        progress: [
+          {
+            agent: 'scout',
+            status: 'running',
+            ...(toolCount === undefined ? {} : { toolCount }),
+          },
+        ],
+      },
+    },
+  });
+
+  try {
+    assert.deepEqual(live(), [], 'childless: nothing is said');
+
+    // Foreground: the `subagent` tool's live progress.
+    for (const handler of handlers.get('tool_execution_update') ?? [])
+      handler(progress());
+    assert.deepEqual(
+      live(),
+      [{ protocol: 1, live: true }],
+      'a foreground child flips it',
+    );
+    for (const handler of handlers.get('tool_execution_update') ?? [])
+      handler(progress(2));
+    assert.equal(live().length, 1, 'a progress beat is not a flip');
+    for (const handler of handlers.get('tool_execution_end') ?? []) {
+      handler({ toolName: 'subagent', toolCallId: 'call-1', isError: false });
+    }
+    assert.deepEqual(
+      live(),
+      [
+        { protocol: 1, live: true },
+        { protocol: 1, live: false },
+      ],
+      'the last child ending flips it back',
+    );
+
+    // Async: pi-subagents' status snapshot, after the parent settled.
+    reply('ping', {
+      events: {
+        ready: 'subagents:rpc:v1:ready',
+        jobsChanged: 'subagent:jobs-changed',
+      },
+    });
+    await settleFeed();
+    reply('status', {
+      asyncSnapshot: {
+        runs: [{ label: 'scout', state: 'running', startedAt: Date.now() - 41_000 }],
+      },
+    });
+    assert.deepEqual(
+      live().at(-1),
+      { protocol: 1, live: true },
+      'an async run flips it',
+    );
+    pi.events.emit('subagent:jobs-changed', {});
+    await settleFeed();
+    reply('status', { asyncSnapshot: { runs: [] } });
+    assert.deepEqual(
+      live().at(-1),
+      { protocol: 1, live: false },
+      'an empty snapshot flips it back',
+    );
+    assert.equal(live().length, 4, 'flips only');
+  } finally {
+    // A skipped shutdown leaks the activity ticker and hangs the runner —
+    // the frame's cleanup may never be conditional on assertions.
+    handlers.get('session_shutdown')?.[0]?.({});
+  }
   await new Promise((resolve) => setImmediate(resolve));
 });

@@ -1,5 +1,7 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { visibleWidth } from '@earendil-works/pi-tui';
+import { visibleWidth, type TUI } from '@earendil-works/pi-tui';
+
+import { SubAgentsIndicator, type FleetLiveSignal } from './sub-agents-line.js';
 
 /** Pi's own working indicator, handed to the active editor (Pi 1.7.0). */
 export type WorkingStatusIndicator = {
@@ -81,25 +83,47 @@ export function rebuildBottomBorder(
 const isScrollBorder = (line: string): boolean =>
   /[↑↓]/u.test(line) || /\bmore\b/u.test(line);
 
-/** Move Pi's working indicator from the top border to the bottom-left.
+/** Move Pi's working indicator from the top border to the bottom-left — and
+ * keep the line while a child is live and Pi has no indicator of its own.
  *
  * Upstream pi-vim-editor verifies its own borders after every render (its
  * `native()` check gates visual-mode highlighting), so the hooks it installed
  * must keep returning exactly what they return. This wraps the `render` it
  * already installed instead: its integrity check runs on its own lines, and
  * the two border rows are rewritten afterwards — the top back to the plain
- * base rule, the bottom with Pi's indicator at its left. Content rows are
- * never touched. No timer, no clock: Pi's indicator animates itself and
- * carries whatever message Pi shows, elapsed included. */
-export function patchWorkingLine(editor: RenderedEditor): void {
+ * base rule, the bottom with the indicator at its left. Content rows are
+ * never touched. No timer, no clock of this package's: Pi's indicator
+ * animates itself, and so does the deck's (`SubAgentsIndicator`, the same
+ * pi-tui Loader) — built on first use, stopped when the signal drops. Pi's
+ * own indicator always wins while present. */
+export function patchWorkingLine(
+  editor: RenderedEditor,
+  signal?: FleetLiveSignal,
+  tui?: unknown,
+): void {
   if (typeof editor.render !== 'function') return;
   const host = editor as RenderedEditor & { workingLinePatched?: boolean };
   if (host.workingLinePatched) return;
   host.workingLinePatched = true;
   const upstreamRender = editor.render.bind(editor);
+  let subAgents: SubAgentsIndicator | undefined;
+  const indicatorFor = (): WorkingStatusIndicator | undefined => {
+    if (editor.workingStatusIndicator) return editor.workingStatusIndicator;
+    if (!signal?.live) {
+      subAgents?.stop();
+      subAgents = undefined;
+      return undefined;
+    }
+    // Pi 1.7.0 paints its embedded indicator with the editor's border color.
+    subAgents ??= new SubAgentsIndicator(
+      tui as Pick<TUI, 'requestRender'>,
+      (text) => editor.borderColor?.(text) ?? text,
+    );
+    return subAgents;
+  };
   host.render = (width: number): string[] => {
     const lines = upstreamRender(width);
-    const indicator = editor.workingStatusIndicator;
+    const indicator = indicatorFor();
     if (!indicator || lines.length < 2) return lines;
     const color = (text: string) => editor.borderColor?.(text) ?? text;
     // Pi draws both borders at exactly `width`; the rows are rewritten to it.
@@ -124,7 +148,10 @@ export function patchWorkingLine(editor: RenderedEditor): void {
  * so upstream may register after the first run. Without a registered factory
  * it is a no-op; re-running builds on upstream, never nests. The wrapper
  * keeps upstream's own factory marker so its reload guard still sees itself. */
-export function installWorkingLine(ctx: ExtensionContext): void {
+export function installWorkingLine(
+  ctx: ExtensionContext,
+  signal?: FleetLiveSignal,
+): void {
   // SAFETY: the editor-component accessors exist only on Pi 1.7.0's ctx.ui,
   // not on the pinned 0.84.x type; both members are optional and guarded.
   const ui = ctx.ui as unknown as {
@@ -142,7 +169,7 @@ export function installWorkingLine(ctx: ExtensionContext): void {
   const wrapper = Object.assign(
     (tui: unknown, theme: unknown, keybindings: unknown): RenderedEditor => {
       const editor = upstream(tui, theme, keybindings);
-      patchWorkingLine(editor);
+      patchWorkingLine(editor, signal, tui);
       return editor;
     },
     { upstream },

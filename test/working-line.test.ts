@@ -8,6 +8,7 @@ import {
   spliceIndicator,
   type WorkingStatusIndicator,
 } from '../src/working-line.ts';
+import { SUB_AGENTS_MESSAGE, type FleetLiveSignal } from '../src/sub-agents-line.ts';
 
 const plain = (text: string): string => text.replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, '');
 const rule = (n: number): string => '─'.repeat(n);
@@ -125,6 +126,66 @@ test('patchWorkingLine leaves everything alone when idle, on a scroll top border
   const first = once.render;
   patchWorkingLine(once);
   assert.equal(once.render, first, 'idempotent');
+});
+
+test('patchWorkingLine supplies the sub-agents line while a child is live and Pi has no indicator', async () => {
+  const base = color(`${rule(30)} INSERT ${rule(2)}`);
+  let renders = 0;
+  const tui = {
+    requestRender() {
+      renders += 1;
+    },
+  };
+  const editor = fakeEditor([color(rule(40)), 'x', base]);
+  const signal: FleetLiveSignal = { live: false };
+  patchWorkingLine(editor, signal, tui);
+  // Childless and idle: the base rule, and nothing animates.
+  assert.equal(plain(editor.render(40)[2]), plain(base));
+  assert.equal(renders, 0);
+
+  signal.live = true;
+  const lines = editor.render(40);
+  assert.equal(lines[0], color(rule(40)), 'the top row stays the plain base rule');
+  assert.equal(
+    plain(lines[2]),
+    `── ${plain(lines[2]).slice(3, 4)} ${SUB_AGENTS_MESSAGE} ${rule(4)} INSERT ${rule(2)}`,
+  );
+  assert.match(
+    plain(lines[2]),
+    /^── [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Working \(sub-agents\) ─{4} INSERT ──$/u,
+  );
+  assert.equal([...plain(lines[2])].length, 40);
+  assert.ok(
+    lines[2].includes(color(SUB_AGENTS_MESSAGE)),
+    'the message wears the border color',
+  );
+  assert.equal(renders, 1, 'one Loader paints for the line');
+
+  // The last child ends: the base returns and the animation stops with it.
+  signal.live = false;
+  assert.equal(plain(editor.render(40)[2]), plain(base));
+  const settled = renders;
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(renders, settled, 'no repaint outlives the line');
+});
+
+test('Pi’s own indicator wins while the parent streams, even with a child live', () => {
+  let renders = 0;
+  const editor = fakeEditor(
+    [color(`${rule(40)}`), 'x', color(`${rule(30)} INSERT ${rule(2)}`)],
+    {
+      renderInBorder: () => '⠦ Working (7s)',
+    },
+  );
+  patchWorkingLine(editor, { live: true }, { requestRender: () => (renders += 1) });
+  const lines = editor.render(40);
+  assert.equal(
+    plain(lines[2]),
+    `── ⠦ Working (7s) ${rule(40 - 2 - 1 - 14 - 1 - 10)} INSERT ${rule(2)}`,
+    'Pi’s text, interrupt hint included, is never replaced',
+  );
+  assert.equal(plain(lines[2]).includes('sub-agents'), false);
+  assert.equal(renders, 0, 'no second Loader animates behind Pi’s own indicator');
 });
 
 test('installWorkingLine re-registers a factory that builds, tags, and patches the upstream editor', () => {

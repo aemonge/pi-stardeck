@@ -24,6 +24,10 @@ export const PROMPT_STATUS_CHANNEL = 'galactica-status:prompt-row';
 export const FOOTER_TELEMETRY_CHANNEL = 'pi-stardeck:footer-telemetry/v1';
 export const PI_NATIVE_STATUS_CHANNEL = 'pi-stardeck:native-status/v1';
 export const PI_STATUS_SNAPSHOT_CHANNEL = 'pi-stardeck:pi-status/v1';
+/** The deck's fleet-live signal (`{ protocol: 1, live }`), published when the
+ * live state flips: a boolean, so rows, names and counts never leave the
+ * deck. The working line reads it (`src/sub-agents-line.ts`). */
+export const FLEET_LIVE_CHANNEL = 'pi-stardeck:fleet-live/v1';
 
 const HEADER_COLORS = [
   'text',

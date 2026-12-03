@@ -23,7 +23,7 @@ composition, Vim command handling, and responsive operational telemetry in one p
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
 󰴻 ~/projects/example ⟩ main › +0 ~1 ?1       󰅙 1 › 󰱱 2 ⟩ /pi-status ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
 ──────────────────────────────────────────────────────────────────────────────   ◀── Pi's own editor border; below it the prompt, whose bottom border carries the working line:
-── ⠦ Working (1m 18s) ────────────────────────────────────────────────────── INSERT ─
+── ⠦ Working (sub-agents) ────────────────────────────────────────────────── INSERT ─
 ```
 
 The deck is one framed block above the editor: a solid rule in the thinking color
@@ -58,6 +58,14 @@ deck the only fleet surface, set in Pi settings:
 ```json
 { "subagents": { "asyncWidget": false, "fleetView": false, "inlineToolDisplay": "summary" } }
 ```
+
+While any child is live, the working line says so too — `── ⠦ Working (sub-agents)
+────…── INSERT ─`: Pi's own indicator, named through Pi's public `setWorkingMessage`
+while the parent streams, and the same line — built on pi-tui's `Loader`, Pi's own
+spinner mechanism — once the parent has settled and children keep running. Pi core
+shows its indicator only while the parent streams, so the deck supplies the line
+then; no clock of the deck's, and nothing about the children rides it but the
+fact that they are live.
 
 The room aim (`openspec/.focus`) is still read by the status provider; the deck
 no longer renders a chip for it. Warnings speak in their own band inside the deck,

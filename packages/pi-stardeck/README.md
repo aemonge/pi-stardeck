@@ -106,7 +106,10 @@ Footer protocol, `pi-fancy-footer:widget`): accent for the subject, model, and p
 success for Git and the activity class; warning and error reserved for attention;
 dim for missing facts. With the Gruvbox palette this is blue `#076678`, green `#79740e`,
 aqua `#427b58`, yellow `#b57614`, and red `#9d0006`; only missing Git is deliberately
-dim. The working spinner is Pi's own, embedded in the editor border by the Vim editor.
+dim. The working spinner is Pi's own, embedded in the editor border by the Vim editor;
+while `pi-subagents` has a live child it reads `Working (sub-agents)` — through
+Pi's `setWorkingMessage` while the parent streams, and as the deck's own line,
+the same `Loader`, once the parent has settled and children keep running.
 
 ## Test
 

@@ -1,0 +1,16 @@
+schema: spec
+created: 2026-12-03
+goal: Pi's working line reads `Working (sub-agents)` while any child is live — the parent streaming or settled — with no clock of the deck's own.
+
+x-status: approved
+x-created_by: assistant
+
+x-granted: brainstorm,investigate,plan,execute
+x-granted_brainstorm: 2026-12-03T15:46:30Z
+
+x-granted_investigate: 2026-12-03T15:46:30Z
+
+x-granted_plan: 2026-12-03T15:46:30Z
+
+x-granted_execute: 2026-12-03T15:46:30Z
+x-approved_at: 2026-12-03T15:46:30Z

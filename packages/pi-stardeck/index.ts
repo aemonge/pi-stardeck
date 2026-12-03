@@ -21,6 +21,7 @@ import {
   parsePiStatusSnapshot,
   PI_NATIVE_STATUS_CHANNEL,
   PI_STATUS_SNAPSHOT_CHANNEL,
+  FLEET_LIVE_CHANNEL,
   type PiStatusSnapshot,
 } from './src/gauge.ts';
 import {
@@ -173,6 +174,8 @@ export default function galacticaContextHeader(
   // What the status store reports when the fleet feed degrades.
   let fleetStatus = 'none';
   let fleetNote = '';
+  // The one fact the working line reads: whether any child is live.
+  let fleetLive = false;
 
   const sameRows = (left: readonly FleetRow[], right: readonly FleetRow[]): boolean =>
     JSON.stringify(left) === JSON.stringify(right);
@@ -188,6 +191,14 @@ export default function galacticaContextHeader(
       ),
       ...foreground,
     ];
+  };
+
+  // Published on a flip only — the rows themselves never leave the deck.
+  const publishFleetLive = (): void => {
+    const live = fleetRows().length > 0;
+    if (live === fleetLive) return;
+    fleetLive = live;
+    pi.events.emit(FLEET_LIVE_CHANNEL, { protocol: 1, live });
   };
 
   // One RPC round trip: listen for the reply first, emit the request, give
@@ -272,6 +283,7 @@ export default function galacticaContextHeader(
           fleetStatus = 'stale';
           fleetNote = 'lease expired';
           publishCapabilityHealth();
+          publishFleetLive();
           requestRender?.();
         } else if (!fleetLeaseTimer) {
           fleetLeaseTimer = setTimeout(() => {
@@ -288,6 +300,7 @@ export default function galacticaContextHeader(
       fleetLeaseExpired = false;
       if (!sameRows(fleetAsyncRows, rows)) {
         fleetAsyncRows = rows;
+        publishFleetLive();
         requestRender?.();
       }
       // Rows on screen carry a lease: a run that ends without a final event
@@ -353,6 +366,7 @@ export default function galacticaContextHeader(
     fleetEventsSubscribed = false;
     fleetAsyncRows = [];
     fleetForeground.clear();
+    publishFleetLive();
     fleetStatus = 'none';
     fleetNote = '';
   };
@@ -652,11 +666,13 @@ export default function galacticaContextHeader(
       return;
     }
     fleetForeground.set(event.toolCallId, rows);
+    publishFleetLive();
     requestRender?.();
   });
 
   pi.on('tool_execution_end', (event) => {
     if (event.toolName === 'subagent' && fleetForeground.delete(event.toolCallId)) {
+      publishFleetLive();
       requestRender?.();
     }
     if (shouldRefreshGitAfterTool(event.toolName, event.isError)) {

@@ -10,7 +10,10 @@ src/index.ts
 ├── pi-status store and /pi-status (src/pi-status.ts)
 ├── the working line — Pi's own indicator moved from the editor's top border
 │   to its bottom-left (src/working-line.ts; wraps the live editor factory at
-│   session_start and again at resources_discover, after the whole fan-out)
+│   session_start and again at resources_discover, after the whole fan-out),
+│   kept as `Working (sub-agents)` while the deck has a live child
+│   (src/sub-agents-line.ts: the deck's fleet-live signal → Pi's working
+│   message, and the line itself once the parent has settled)
 ├── Footer telemetry provider (`packages/footer`)
 ├── status and focus producer (`packages/status`)
 ├── Header Deck and telemetry producer (`packages/pi-stardeck`)
@@ -80,7 +83,10 @@ its own theme key: context `success`, quota `warning` (red from 80% used), CPU a
 memory `muted`, MCP `success`/`error` by state, cost `borderAccent`, the model
 `accent`. Prompts, tool arguments, run ids, and child output never enter the deck;
 the fleet feed fails soft without the package. The working line rides the
-editor's bottom border beside the Vim mode label.
+editor's bottom border beside the Vim mode label, and reads `Working
+(sub-agents)` while any child is live — Pi's own indicator while the parent
+streams, the deck's own (the same pi-tui `Loader`, no clock of the deck's) once
+the parent has settled; Pi's own always wins while present.
 
 ## Target module shape
 
