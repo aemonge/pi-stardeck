@@ -69,12 +69,17 @@ function trimTrailingFormatting(line: string): string {
   return trimmed;
 }
 
-function fitWithoutDanglingSeparator(line: string, width: number): string {
+// The default leaves `·` alone: a subject's own dot is Human text; the band widens it.
+function fitWithoutDanglingSeparator(
+  line: string,
+  width: number,
+  separators = '›⟩',
+): string {
   let fitted = fit(line, width);
   while (true) {
     const visible = fitted.replace(ANSI_ESCAPE, '').trimEnd();
     const separator = visible.at(-1);
-    if (separator !== '›' && separator !== '⟩') return fitted;
+    if (separator === undefined || !separators.includes(separator)) return fitted;
     fitted = trimTrailingFormatting(fitted.slice(0, fitted.lastIndexOf(separator)));
   }
 }
@@ -439,9 +444,19 @@ export function renderWarningLine(
   // when there is nothing to say.
   const boundedWidth = Math.max(0, Math.floor(width));
   if (boundedWidth === 0) return [];
+  // One bell line per Pi-status condition, errors first, in `/pi-status`
+  // wording; the notices line rides last.
+  const conditions = (state.piStatus?.conditions ?? []).map((condition) =>
+    color(
+      theme,
+      condition.severity,
+      `\u{1F514} ${condition.severity === 'error' ? 'ERROR' : 'WARN '} ${safeText(condition.source, 64)} · ${safeText(condition.summary, 240)}`,
+    ),
+  );
   const warning = warningText(state, theme);
-  if (warning === '') return [];
-  return [fitWithoutDanglingSeparator(warning, boundedWidth)];
+  return [...conditions, ...(warning === '' ? [] : [warning])].map((line) =>
+    fitWithoutDanglingSeparator(line, boundedWidth, '›⟩·'),
+  );
 }
 
 function machineCornerSegments(
@@ -615,10 +630,8 @@ function statusAlertTile(
   theme: Theme,
   lineColor: string,
 ): string {
-  // Line 1 rider (2.4 amendment): the severity counts formerly opened the
-  // deleted line-1 rule; they now ride line 1's right end beside the
-  // companion chips, compacting — drop the command, then merge to one
-  // count, then yield — before the always-visible chips ever do.
+  // The severity counts ride the identity row's right end: both counts
+  // while they fit, then one merged count, then yield.
   const errors = state.piStatus?.errors ?? 0;
   const warnings = state.piStatus?.warnings ?? 0;
   if (errors === 0 && warnings === 0) return '';
@@ -628,8 +641,6 @@ function statusAlertTile(
     warnings > 0 ? loud(theme, 'warning', ` ${warnings}`) : '',
   ].filter(Boolean);
   const summary = groups.join(color(theme, lineColor, ' › '));
-  const full = `${summary}${color(theme, lineColor, ' ⟩ ')}${color(theme, 'dim', '/pi-status')}`;
-  if (visibleWidth(full) < width) return full;
   if (visibleWidth(summary) < width) return summary;
 
   const total = errors + warnings;

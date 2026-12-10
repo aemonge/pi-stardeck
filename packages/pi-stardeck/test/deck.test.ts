@@ -119,7 +119,7 @@ test('turns the top ladybug into distinct error and warning counts', () => {
   const lines = renderHeaderDeck(state, 160, plainTheme as never);
   // Round 4: the severity counts ride the identity row, then the tail.
   const pathRow = plain(lines.at(-1) ?? '');
-  assert.match(pathRow, /\u{F0159} 2 › \u{F071} 3 ⟩ \/pi-status ⟩ /u);
+  assert.match(pathRow, /\u{F0159} 2 › \u{F071} 3 ⟩ /u);
   assert.match(pathRow, /\$5\.16$/u, 'the machine tail closes the row');
   assert.doesNotMatch(pathRow, /\u{F082D}/u);
   assert.ok((lines.at(-1) ?? '').includes('\u001b[7m'), 'counts stay reverse-video');
@@ -134,7 +134,11 @@ test('turns the top ladybug into distinct error and warning counts', () => {
   } as never);
   assert.ok(colors.includes('error:󰅙 2'));
   assert.ok(colors.includes('warning: 3'));
-  assert.ok(colors.includes('dim:/pi-status'));
+  assert.equal(
+    colors.some((entry) => entry.includes('pi-status')),
+    false,
+    'the command hint never renders',
+  );
 });
 
 test('drops the footer count; the dotted rule opens the deck', () => {
@@ -306,26 +310,44 @@ test('extension status icons drop on narrow frames', () => {
   );
 });
 
-test('drops the status command before severity counts at narrow widths', () => {
+test('the severity alert never names the command: two counts while they fit, one merged count when narrow', () => {
   const state = fixture();
   state.piStatus = { errors: 2, warnings: 3, nativeStatusCount: 0 };
 
-  // deck-reshape: the identity cluster owns line 1's left; the alert
-  // compacts beside it — command first, then counts, then everything.
-  const compact = plain(renderHeaderDeck(state, 20, plainTheme as never).at(-1) ?? '');
-  assert.match(compact, /\u{F0159} 2/u);
-  assert.doesNotMatch(compact, /pi-status/u);
-  assert.match(
-    plain(renderHeaderDeck(state, 20, plainTheme as never)[0] ?? ''),
-    /\u{F1049}/u,
-    'chips stay visible leading the subject',
-  );
+  // deck-reshape: the identity cluster owns line 1's left; the alert rides
+  // its right end as the counts alone — the pair wherever it fits.
+  for (let width = 20; width <= 160; width += 1) {
+    const lines = renderHeaderDeck(state, width, plainTheme as never).map(plain);
+    assert.equal(
+      lines.some((line) => line.includes('pi-status')),
+      false,
+      `no command hint at ${width}`,
+    );
+    assert.match(
+      lines.at(-1) ?? '',
+      /\u{F0159} 2 › \u{F071} 3/u,
+      `two counts at ${width}`,
+    );
+    if (width === 20) {
+      assert.match(
+        lines[0] ?? '',
+        /\u{F1049}/u,
+        'chips stay visible leading the subject',
+      );
+    }
+  }
 
   // Extreme narrow: the alert compacts to a single count; the identity
   // cluster never yields (always-visible contract).
   const narrow = renderHeaderDeck(state, 9, plainTheme as never);
   const narrow1 = plain(narrow.at(-1) ?? '');
   assert.match(narrow1, /\u{F0159} 5/u, 'the worst count survives at 9');
+  assert.equal(
+    narrow1.includes('\u{F071}'),
+    false,
+    'one merged count, never a cut pair',
+  );
+  assert.equal(narrow1.includes('pi-status'), false);
   assert.match(
     plain(narrow[0] ?? ''),
     /\u{F01A7}/u,
@@ -621,8 +643,24 @@ test('renders no task, stps, or run-counter tiles in any state', () => {
 });
 
 test('never leaves a telemetry separator dangling at narrow widths', () => {
+  const state = fixture();
+  // The warning band rides the sweep beside the chevrons, but its `·` is the
+  // band's own to trim: only a cut band line sheds it, never a subject.
+  state.piStatus = {
+    errors: 0,
+    warnings: 1,
+    nativeStatusCount: 1,
+    nativeStatuses: [{ key: 'graphify', text: 'graphify active · report available' }],
+    conditions: [
+      {
+        severity: 'warning',
+        source: 'galactica-status',
+        summary: 'openspec refresh failed; previous status is retained',
+      },
+    ],
+  };
   for (let width = 20; width <= 100; width += 1) {
-    const lines = renderHeaderDeck(fixture(), width, plainTheme as never);
+    const lines = renderHeaderDeck(state, width, plainTheme as never);
     assert.ok(
       lines.every((line) => !/[›⟩]\s*$/u.test(plain(line))),
       String(width),
@@ -990,6 +1028,20 @@ test('wraps a long subject onto a continuation line', () => {
   assert.ok((lines[first + 1] ?? '').includes('machinery'));
 });
 
+test('a subject that wraps right after a middle dot keeps the dot', () => {
+  const state = titleFixture({
+    title: { ...IDLE_TITLE, subject: 'Deck layout · review fix pass' },
+  });
+  // Hand-counted: the band wraps at 19 cells (30 − 1 − the 10-cell chip
+  // lead) — `Deck layout ·` fits, `review` does not. The dot is the
+  // Human's own text: only a cut warning-band line sheds its `·`.
+  const lines = renderHeaderDeck(state, 30, plainTheme as never).map((line) =>
+    plain(line).trimEnd(),
+  );
+  assert.match(lines[0] ?? '', /Deck layout ·$/u);
+  assert.equal(lines[1], 'review fix pass');
+});
+
 // --- Round 4 (Human verdict 2026-12-01): no hidden band; clusters ride lines 1–2 ---
 
 test('colors the model cluster by its engine semantics on line 1', () => {
@@ -1164,7 +1216,7 @@ test('the warning rides the deck as a band closed by its own rule; renderWarning
   );
   assert.match(
     lines.at(-1) ?? '',
-    /⟩ \/pi-status ⟩ /u,
+    /\u{F0159} 2 › \u{F071} 1 ⟩ /u,
     'the alert rides the identity row',
   );
   assert.match(lines.at(-1) ?? '', /\$5\.16$/u, 'then the machine tail');
@@ -1187,7 +1239,7 @@ test('the warning rides the deck as a band closed by its own rule; renderWarning
     'the engine speaks on line 1 (round 4)',
   );
   // Severity counts (line 1) and notices stay distinct surfaces.
-  assert.match(plain(clean.at(-1) ?? ''), /⟩ \/pi-status/u);
+  assert.match(plain(clean.at(-1) ?? ''), /\u{F0159} 2 › \u{F071} 1/u);
   assert.deepEqual(
     renderWarningLine(state, 160, plainTheme as never),
     [],
@@ -1494,6 +1546,131 @@ test('the warning band rides every width inside the deck', () => {
     const bell = deck.findIndex((line) => line.startsWith('🔔'));
     assert.ok(bell > 0, `the band rides the deck at ${width}`);
     assert.equal(deck[bell + 1], '┈'.repeat(width), `closed by its rule at ${width}`);
+  }
+});
+
+test('conditions render one bell line each, in snapshot order, above the notices line', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  // Parsed snapshot order: the parser has already put errors first.
+  state.piStatus = {
+    errors: 1,
+    warnings: 1,
+    nativeStatusCount: 1,
+    nativeStatuses: [
+      {
+        key: 'graphify',
+        text: 'graphify active · report available · update recommended',
+      },
+    ],
+    conditions: [
+      { severity: 'error', source: 'engram', summary: 'index unreachable' },
+      {
+        severity: 'warning',
+        source: 'galactica-status',
+        summary: 'openspec refresh failed; previous status is retained',
+      },
+    ],
+  };
+  const band = [
+    '🔔 ERROR engram · index unreachable',
+    '🔔 WARN  galactica-status · openspec refresh failed; previous status is retained',
+    '🔔 graphify active · report available · update recommended',
+  ];
+  assert.deepEqual(renderWarningLine(state, 160, plainTheme as never).map(plain), band);
+  // The whole band rides the deck under one rule.
+  const deck = renderHeaderDeck(state, 160, plainTheme as never).map(plain);
+  const first = deck.indexOf(band[0] ?? '');
+  assert.ok(first > 0, 'the conditions ride the deck');
+  assert.deepEqual(deck.slice(first, first + band.length), band);
+  assert.equal(deck[first + band.length], '┈'.repeat(160), 'one rule closes the band');
+});
+
+test('a conditions-only band carries no notices line', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.piStatus = {
+    errors: 0,
+    warnings: 1,
+    nativeStatusCount: 0,
+    conditions: [
+      {
+        severity: 'warning',
+        source: 'galactica-status',
+        summary: 'openspec refresh failed; previous status is retained',
+      },
+    ],
+  };
+  assert.deepEqual(renderWarningLine(state, 160, plainTheme as never).map(plain), [
+    '🔔 WARN  galactica-status · openspec refresh failed; previous status is retained',
+  ]);
+});
+
+test('each condition line wears its own severity color', () => {
+  const colors: string[] = [];
+  const theme = {
+    fg: (name: string, text: string) => {
+      colors.push(`${name}:${plain(text)}`);
+      return text;
+    },
+    bold: (text: string) => text,
+  };
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.piStatus = {
+    errors: 1,
+    warnings: 1,
+    nativeStatusCount: 1,
+    nativeStatuses: [
+      {
+        key: 'graphify',
+        text: 'graphify active · report available · update recommended',
+      },
+    ],
+    conditions: [
+      { severity: 'error', source: 'engram', summary: 'index unreachable' },
+      {
+        severity: 'warning',
+        source: 'galactica-status',
+        summary: 'openspec refresh failed',
+      },
+    ],
+  };
+  renderWarningLine(state, 160, theme as never);
+  assert.ok(colors.includes('error:🔔 ERROR engram · index unreachable'));
+  assert.ok(
+    colors.includes('warning:🔔 WARN  galactica-status · openspec refresh failed'),
+  );
+  // The notices line keeps its own warning severity under the conditions.
+  assert.ok(
+    colors.includes(
+      'warning:🔔 graphify active · report available · update recommended',
+    ),
+  );
+});
+
+test('a cut condition line never ends in a dangling middle dot', () => {
+  const state = titleFixture({ title: IDLE_TITLE });
+  state.piStatus = {
+    errors: 0,
+    warnings: 1,
+    nativeStatusCount: 0,
+    conditions: [
+      {
+        severity: 'warning',
+        source: 'galactica-status',
+        summary: 'openspec refresh failed; previous status is retained',
+      },
+    ],
+  };
+  const whole =
+    '🔔 WARN  galactica-status · openspec refresh failed; previous status is retained';
+  // Hand-counted: the cut lands right behind the `·` at 27 cells.
+  assert.equal(
+    renderWarningLine(state, 27, plainTheme as never).map(plain)[0],
+    '🔔 WARN  galactica-status',
+  );
+  for (let width = 1; width <= visibleWidth(whole); width += 1) {
+    const [line] = renderWarningLine(state, width, plainTheme as never).map(plain);
+    assert.doesNotMatch(line ?? '', /·\s*$/u, String(width));
+    assert.ok(visibleWidth(line ?? '') <= width, String(width));
   }
 });
 

@@ -54,11 +54,11 @@ test('the fixture fleet reply feeds the deck through its real parser: two rows w
   ).map((line) => line.replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, ''));
   assert.match(
     lines[0] ?? '',
-    /󰚩 scout\s+async.*󰗚 reading.*turn 2 › 6 tools › 󰆆 10\.5K › 0:43 › glm-5\.4 › high/u,
+    /󰚩 scout ⟩ async ⟩ 󰗚 reading\s+turn 2 › 6 tools › 󰆆 10\.5K › 0:43 › glm-5\.4 › high/u,
   );
   assert.match(
     lines[1] ?? '',
-    /󰚩 reviewer\s+async.*󰈢 grepping.*turn 1 › 3 tools › 󰆆 48\.9K › 1:04 › glm-5\.4 › low/u,
+    /󰚩 reviewer ⟩ async ⟩ 󰈢 grepping\s+turn 1 › 3 tools › 󰆆 48\.9K › 1:04 › glm-5\.4 › low/u,
   );
 });
 

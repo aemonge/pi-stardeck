@@ -280,7 +280,18 @@ test('run labels are bounded and stripped of ANSI and control characters', () =>
   // never the `subagent` fallback that produced empty-looking rows.
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.agent.startsWith('scout x'), true);
-  assert.ok((rows[0]?.agent.length ?? 0) <= 48);
+  assert.ok((rows[0]?.agent.length ?? 0) <= 40);
+});
+
+test('a wide-glyph agent label is capped at 40 cells, not 40 code points', () => {
+  const [wide] = parseFleetSnapshot(
+    snapshot([{ label: '任'.repeat(40), state: 'running' }]),
+  );
+  const cells = visibleWidth(wide?.agent ?? '');
+  assert.ok(cells <= 40, `agent is ${cells} cells`);
+  // 40 cells of a 2-cell glyph is 20 glyphs, hand-derived.
+  assert.equal(wide?.agent, '任'.repeat(20));
+  assert.equal(/\u001b/u.test(wide?.agent ?? ''), false, 'no reset rides the cap');
 });
 
 test('a malformed snapshot yields no rows', () => {
@@ -772,7 +783,7 @@ test('wide frames cap the rows and carry the overflow on the last row', () => {
   for (const line of lines) assert.ok(visibleWidth(line) <= 120);
 });
 
-test('a wide row shows the class column and a right-aligned trail', () => {
+test('a wide row shows the left cluster and a right-aligned trail', () => {
   const [line] = renderFleetRows(
     [row({ toolClass: 'grepping', turnCount: 2, toolCount: 4, tokens: 3_100 })],
     120,
@@ -780,7 +791,7 @@ test('a wide row shows the class column and a right-aligned trail', () => {
   ).map(plain);
   assert.match(
     line ?? '',
-    /^󰚩 scout {2}async {2,}󰈢 grepping {2,}turn 2 › 4 tools › 󰆆 3\.1K$/u,
+    /^󰚩 scout ⟩ async ⟩ 󰈢 grepping {2,}turn 2 › 4 tools › 󰆆 3\.1K$/u,
   );
   const [single] = renderFleetRows(
     [row({ toolCount: 1 })],
@@ -789,6 +800,49 @@ test('a wide row shows the class column and a right-aligned trail', () => {
   ).map(plain);
   assert.ok(single?.endsWith('1 tool'), 'one tool is singular');
   assert.equal(single?.includes('1 tools'), false);
+});
+
+test('the cluster chevron wears dim, like the trail chevron', () => {
+  const seen: string[] = [];
+  renderFleetRows(
+    [row({ toolClass: 'reading', turnCount: 1 })],
+    120,
+    {
+      fg: (name: string, text: string) => {
+        seen.push(`${name}:${text}`);
+        return text;
+      },
+      bold: (text: string) => text,
+    } as never,
+    NOW,
+  );
+  assert.ok(seen.includes('dim:⟩'), seen.join(' '));
+  assert.ok(seen.includes('dim:›'), seen.join(' '));
+});
+
+test('a wide row clusters agent, async, needs-you, and class behind single chevrons', () => {
+  // Hand-written wants: every flag combination of one row, widest frame,
+  // no trail — a doubled or leading `⟩` would show in the literal.
+  const needsYou = '[󰱱 needs you]';
+  const cases: ReadonlyArray<[Partial<FleetRow>, string]> = [
+    [{ async: false }, '󰚩 scout'],
+    [{ async: false, attention: true }, `󰚩 scout ⟩ ${needsYou}`],
+    [{ async: false, toolClass: 'bash' }, '󰚩 scout ⟩ 󰄠 bash'],
+    [
+      { async: false, attention: true, toolClass: 'bash' },
+      `󰚩 scout ⟩ ${needsYou} ⟩ 󰄠 bash`,
+    ],
+    [{}, '󰚩 scout ⟩ async'],
+    [{ attention: true }, `󰚩 scout ⟩ async ⟩ ${needsYou}`],
+    [{ toolClass: 'bash' }, '󰚩 scout ⟩ async ⟩ 󰄠 bash'],
+    [{ attention: true, toolClass: 'bash' }, `󰚩 scout ⟩ async ⟩ ${needsYou} ⟩ 󰄠 bash`],
+  ];
+  for (const [overrides, want] of cases) {
+    const [line] = renderFleetRows([row(overrides)], 120, plainTheme as never, NOW).map(
+      plain,
+    );
+    assert.equal(line, want);
+  }
 });
 
 test('attention rides the agent name in the deck bracket shape', () => {
@@ -840,7 +894,7 @@ test('a wide row trails with elapsed, model, and effort painted against the cloc
   const [line] = renderFleetRows([scout], 120, plainTheme as never, NOW).map(plain);
   assert.match(
     line ?? '',
-    /^󰚩 scout {2}async {2,}󰗚 reading {2,}turn 2 › 6 tools › 󰆆 12\.4K › 0:41 › glm-5\.4 › high$/u,
+    /^󰚩 scout ⟩ async ⟩ 󰗚 reading {2,}turn 2 › 6 tools › 󰆆 12\.4K › 0:41 › glm-5\.4 › high$/u,
   );
   // The clock is the caller's: the same row ages when `now` moves.
   const [later] = renderFleetRows([scout], 120, plainTheme as never, NOW + 60_000).map(
@@ -900,15 +954,109 @@ test('a long trail yields from its front and the overflow count is never what yi
       effort: 'high',
     }),
   );
-  const lines = renderFleetRows(rows, 86, plainTheme as never, NOW).map(plain);
+  const lines = renderFleetRows(rows, 80, plainTheme as never, NOW).map(plain);
   assert.equal(lines.length, FLEET_ROW_CAP);
-  // At 86 columns the counts yield first; elapsed, model, and effort survive with `+1`.
+  // At 80 columns the turn count yields first; the class, tools, tokens,
+  // elapsed, model, and effort survive with `+1`.
   assert.ok(
-    lines.at(-1)?.includes('󰆆 12.4K › 0:41 › glm-5.4 › high › +1'),
+    lines.at(-1)?.includes('󰚩 reviewer ⟩ async ⟩ 󰗚 reading'),
+    'the class outlives the trail front',
+  );
+  assert.ok(
+    lines.at(-1)?.includes('6 tools › 󰆆 12.4K › 0:41 › glm-5.4 › high › +1'),
     lines.at(-1),
   );
   assert.equal(lines.at(-1)?.includes('turn 2'), false);
-  for (const line of lines) assert.ok(visibleWidth(line) <= 86);
+  for (const line of lines) assert.ok(visibleWidth(line) <= 80);
+});
+
+// Not even an empty trail fits beside the class here: it leaves the cluster
+// whole — its chevron with it — while the agent, its markers, and `+1` stay.
+test('the class yields whole before the agent', () => {
+  const long = 'a-very-long-agent-name-that-eats-the-row';
+  const lines = renderFleetRows(
+    [
+      row({ agent: 'reviewer' }),
+      row({
+        agent: long,
+        attention: true,
+        toolClass: 'editing',
+        turnCount: 3,
+        toolCount: 12,
+        tokens: 48_900,
+        startedAt: NOW - 63_000,
+        model: 'zai/glm-5.4',
+        effort: 'high',
+      }),
+      row({ agent: 'oracle' }),
+    ],
+    80,
+    plainTheme as never,
+    NOW,
+  ).map(plain);
+  assert.equal(lines[1], `󰚩 ${long} ⟩ async ⟩ [󰱱 needs you]     high › +1`);
+});
+
+test('no width from 80 to 160 leaves a cluster chevron dangling', () => {
+  const rows = [
+    row({
+      agent: 'a-very-long-agent-name-that-eats-the-row',
+      attention: true,
+      toolClass: 'editing',
+      turnCount: 12,
+      toolCount: 345,
+      tokens: 1_234_567,
+      startedAt: NOW - 41_000,
+      model: 'openrouter/anthropic/claude-sonnet-4-5',
+      effort: 'high',
+    }),
+    row({ agent: 'reviewer', toolClass: 'bash' }),
+  ];
+  // A wide-glyph name is the case a code-point cap lets outgrow the frame;
+  // the cap lives in the parser, so this fixture takes the real path through it.
+  const wide = '任'.repeat(40);
+  const wideLead = fleetRowsFromStatusReply({
+    success: true,
+    data: {
+      fleet: {
+        entries: [
+          {
+            key: 'f1',
+            agent: wide,
+            startedAt: NOW - 41_000,
+            tokens: { total: 1_234_567 },
+            model: 'openrouter/anthropic/claude-sonnet-4-5',
+            effort: 'high',
+          },
+        ],
+      },
+      asyncSnapshot: {
+        runs: [
+          {
+            label: wide,
+            state: 'paused',
+            activity: {
+              state: 'needs_attention',
+              currentTool: 'edit',
+              turnCount: 12,
+              toolCount: 345,
+            },
+          },
+        ],
+      },
+    },
+  })[0];
+  assert.ok(wideLead, 'the wide-glyph entry renders a row');
+  for (const [name, fixture] of [
+    ['ascii', rows],
+    ['wide', [wideLead, row({ agent: 'reviewer', toolClass: 'bash' })]],
+  ] as const) {
+    for (let width = 80; width <= 160; width += 1) {
+      for (const line of renderFleetRows(fixture, width, plainTheme as never, NOW)) {
+        assert.doesNotMatch(plain(line), /⟩\s*…|⟩\s*$/u, `${name} width ${width}`);
+      }
+    }
+  }
 });
 
 test('a narrow wide-frame row drops the trail before the agent and stays within width', () => {

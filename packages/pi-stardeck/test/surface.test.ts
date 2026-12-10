@@ -329,6 +329,46 @@ test('deck mode registers one framed deck above the editor; the warning rides th
     assert.equal(deck[bell + 1], '┈'.repeat(120), 'closed by its own rule');
     assert.ok((deck.at(-1) ?? '').includes('/tmp/project'), 'identity closes');
     assert.equal(deck[0], '─'.repeat(120), 'the frame rule still leads');
+
+    // A snapshot carrying conditions raises a multi-line band: one bell
+    // line per condition, errors first, then the notices line.
+    for (const handler of sharedHandlers.get('pi-stardeck:pi-status/v1') ?? []) {
+      handler({
+        protocol: 1,
+        type: 'snapshot',
+        errors: 1,
+        warnings: 1,
+        nativeStatusCount: 1,
+        conditions: [
+          {
+            id: 'openspec-refresh',
+            severity: 'warning',
+            source: 'galactica-status',
+            summary: 'openspec refresh failed; previous status is retained',
+          },
+          {
+            id: 'engram-index',
+            severity: 'error',
+            source: 'engram',
+            summary: 'index unreachable',
+          },
+        ],
+        nativeStatuses: [{ key: 'appa', text: 'appa unreachable' }],
+      });
+    }
+    const conditioned = strip(deckComponent?.render(120) ?? []);
+    const errorLine = conditioned.indexOf('🔔 ERROR engram · index unreachable');
+    assert.ok(errorLine > 0, 'the conditions ride the deck');
+    assert.deepEqual(conditioned.slice(errorLine, errorLine + 3), [
+      '🔔 ERROR engram · index unreachable',
+      '🔔 WARN  galactica-status · openspec refresh failed; previous status is retained',
+      '🔔 appa unreachable',
+    ]);
+    assert.equal(
+      conditioned[errorLine + 3],
+      '┈'.repeat(120),
+      'one rule closes the band',
+    );
   } finally {
     // A skipped shutdown leaks the activity ticker and hangs the runner —
     // the frame's cleanup may never be conditional on assertions.

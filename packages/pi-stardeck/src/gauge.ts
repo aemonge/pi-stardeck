@@ -155,6 +155,12 @@ export type PiStatusSnapshot = {
   warnings: number;
   nativeStatusCount: number;
   nativeStatuses?: ReadonlyArray<{ key: string; text: string }>;
+  /** The `/pi-status` conditions, errors first — the warning band's lines. */
+  conditions?: ReadonlyArray<{
+    severity: 'warning' | 'error';
+    source: string;
+    summary: string;
+  }>;
 };
 
 export type PromptStatusSnapshot = {
@@ -850,11 +856,39 @@ export function parsePiStatusSnapshot(raw: unknown): PiStatusSnapshot | null {
       });
     }
   }
+  // The bus is open: a condition lands only as a record with an exact
+  // severity and string source/summary, sorted errors first on its arrival
+  // order — no producer's ordering is trusted — and the band keeps four.
+  const conditions = (
+    Array.isArray(message.conditions) ? message.conditions : []
+  ).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const candidate = entry as Record<string, unknown>;
+    const severity = candidate.severity;
+    if (
+      (severity !== 'warning' && severity !== 'error') ||
+      typeof candidate.source !== 'string' ||
+      typeof candidate.summary !== 'string'
+    ) {
+      return [];
+    }
+    return [
+      {
+        severity: severity as 'warning' | 'error',
+        source: boundedCodePoints(candidate.source, 64),
+        summary: boundedCodePoints(candidate.summary, 240),
+      },
+    ];
+  });
+  conditions.sort((left, right) =>
+    left.severity === right.severity ? 0 : left.severity === 'error' ? -1 : 1,
+  );
   return {
     errors: Number(message.errors),
     warnings: Number(message.warnings),
     nativeStatusCount: Number(message.nativeStatusCount),
     ...(nativeStatuses.length > 0 ? { nativeStatuses } : {}),
+    ...(conditions.length > 0 ? { conditions: conditions.slice(0, 4) } : {}),
   };
 }
 

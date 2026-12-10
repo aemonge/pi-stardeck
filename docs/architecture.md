@@ -71,13 +71,15 @@ color closes it on top and Pi's own editor border closes it below. The subject
 line leads — identity chips, the Human-owned subject, and the engine cluster
 (compacting right-to-left, and yielding entirely before the subject would
 truncate); the optional bands follow, each closed by its own dotted rule and
-absent when empty — the live fleet and the aggregated warning (`🔔`: blocked,
+absent when empty — the live fleet and the warning band (`🔔`: one line per
+`/pi-status` condition, errors first, then the aggregated notices — blocked,
 companion notices, diagnostics, after the exact-text waiver); the identity row
 closes (path and Git, the severity alert, the machine tail yielding right-to-left
 so identity never drops). The OpenSpec Work tile and aim chip are retired. The
-fleet — optional `pi-subagents` children — renders one row per running child by
-agent name with the tool class in flight, counts, tokens, elapsed, model, and
-effort: whatever that package reports, painted, never timed (no timer; elapsed
+fleet — optional `pi-subagents` children — renders one row per running child: a
+left cluster of agent name, `async`, `[needs you]`, and the tool class in flight
+behind dim `⟩`, with counts, tokens, elapsed, model, and effort right-aligned:
+whatever that package reports, painted, never timed (no timer; elapsed
 advances on Pi's repaint cadence). Telemetry tiles read by meaning, each through
 its own theme key: context `success`, quota `warning` (red from 80% used), CPU and
 memory `muted`, MCP `success`/`error` by state, cost `borderAccent`, the model

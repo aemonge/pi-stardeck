@@ -376,17 +376,104 @@ test('accepts only bounded Footer telemetry and Pi status events', () => {
     }),
     null,
   );
+  // Conditions are the warning band's bell lines: only a record with an
+  // exact severity and string source/summary lands, capped at 64 and 240
+  // characters — errors sorted first on their arrival order, at most four
+  // kept — and the key is absent when nothing survives.
+  const statusWith = (
+    conditions: unknown,
+    errors: number,
+    warnings: number,
+  ): unknown => ({
+    protocol: 1,
+    type: 'snapshot',
+    errors,
+    warnings,
+    nativeStatusCount: 0,
+    conditions,
+  });
   assert.deepEqual(
-    gaugeModule.parsePiStatusSnapshot({
-      protocol: 1,
-      type: 'snapshot',
-      errors: 2,
-      warnings: 3,
-      nativeStatusCount: 4,
-      conditions: [{ private: 'ignored by the deck' }],
-    }),
-    { errors: 2, warnings: 3, nativeStatusCount: 4 },
+    gaugeModule.parsePiStatusSnapshot(
+      statusWith(
+        [
+          { id: 'w1', severity: 'warning', source: 'graphify', summary: 'stale' },
+          'not a record',
+          {
+            id: 'e1',
+            severity: 'error',
+            source: 'openspec',
+            summary: 'refresh failed',
+          },
+          { id: 'x', severity: 'info', source: 'a', summary: 'b' },
+          { id: 'x', severity: 'error', source: 7, summary: 'b' },
+          { id: 'x', severity: 'error', source: 'a' },
+          { id: 'w2', severity: 'warning', source: 'appa', summary: 'unreachable' },
+        ],
+        1,
+        2,
+      ),
+    ),
+    {
+      errors: 1,
+      warnings: 2,
+      nativeStatusCount: 0,
+      conditions: [
+        { severity: 'error', source: 'openspec', summary: 'refresh failed' },
+        { severity: 'warning', source: 'graphify', summary: 'stale' },
+        { severity: 'warning', source: 'appa', summary: 'unreachable' },
+      ],
+    },
   );
+  const capped = gaugeModule.parsePiStatusSnapshot(
+    statusWith(
+      [
+        {
+          id: 'c',
+          severity: 'error',
+          source: 's'.repeat(80),
+          summary: 'm'.repeat(300),
+        },
+      ],
+      1,
+      0,
+    ),
+  )?.conditions?.[0];
+  assert.equal(capped?.source, 's'.repeat(64));
+  assert.equal(capped?.summary, 'm'.repeat(240));
+  // Four kept, and an error earns a slot ahead of any warning.
+  assert.deepEqual(
+    gaugeModule.parsePiStatusSnapshot(
+      statusWith(
+        [
+          { id: 'w1', severity: 'warning', source: 'a', summary: '1' },
+          { id: 'w2', severity: 'warning', source: 'b', summary: '2' },
+          { id: 'w3', severity: 'warning', source: 'c', summary: '3' },
+          { id: 'w4', severity: 'warning', source: 'd', summary: '4' },
+          { id: 'e5', severity: 'error', source: 'e', summary: '5' },
+        ],
+        1,
+        4,
+      ),
+    )?.conditions,
+    [
+      { severity: 'error', source: 'e', summary: '5' },
+      { severity: 'warning', source: 'a', summary: '1' },
+      { severity: 'warning', source: 'b', summary: '2' },
+      { severity: 'warning', source: 'c', summary: '3' },
+    ],
+  );
+  for (const conditions of [
+    [],
+    [{ id: 'x', severity: 'info', source: 'a', summary: 'b' }],
+    'not a list',
+    [{ private: 'still ignored by the deck' }],
+  ]) {
+    assert.deepEqual(gaugeModule.parsePiStatusSnapshot(statusWith(conditions, 0, 0)), {
+      errors: 0,
+      warnings: 0,
+      nativeStatusCount: 0,
+    });
+  }
   assert.equal(
     gaugeModule.parsePiStatusSnapshot({
       protocol: 1,

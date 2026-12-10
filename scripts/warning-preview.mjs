@@ -8,7 +8,9 @@
 //
 // Case A is the graphify companion's degraded status verbatim (warning
 // yellow); case B rides the blocked notice at error red; case C is a
-// clean room — silence renders nothing, never a reserved slot.
+// clean room — silence renders nothing, never a reserved slot; case D
+// stacks two `/pi-status` conditions (error red above warning yellow) over
+// a companion notice.
 
 import { renderWarningLine } from '../packages/pi-stardeck/src/deck.ts';
 
@@ -43,6 +45,30 @@ const cases = [
   {
     label: 'B · blocked change — error red',
     state: { header: { blocked: true } },
+  },
+  {
+    label: 'D · two /pi-status conditions over a companion notice',
+    state: {
+      piStatus: {
+        errors: 1,
+        warnings: 1,
+        nativeStatusCount: 1,
+        conditions: [
+          { severity: 'error', source: 'engram', summary: 'index unreachable' },
+          {
+            severity: 'warning',
+            source: 'galactica-status',
+            summary: 'openspec refresh failed; previous status is retained',
+          },
+        ],
+        nativeStatuses: [
+          {
+            key: 'graphify',
+            text: 'graphify active · report available · update recommended',
+          },
+        ],
+      },
+    },
   },
   {
     label: 'C · clean room — silence',

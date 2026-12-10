@@ -36,8 +36,8 @@ export const FLEET_ROW_CAP = 2;
 /** Below this width the rows compact to one line of names. */
 export const FLEET_COMPACT_WIDTH = 80;
 
+// Cells: widest left cluster (79) fits FLEET_COMPACT_WIDTH. Raise one, raise the other.
 const AGENT_MAX = 40;
-const CLASS_COLUMN = 34;
 const MODEL_MAX = 24;
 
 // Glyphs: the agent lead reuses the deck's model glyph; the class icons are
@@ -101,7 +101,8 @@ function label(value: unknown): string | undefined {
     .replace(/\s+/gu, ' ')
     .trim();
   if (!cleaned) return undefined;
-  return Array.from(cleaned).slice(0, AGENT_MAX).join('');
+  // A cell cap, not a code-point cap; pi-tui appends a reset when it truncates.
+  return truncateToWidth(cleaned, AGENT_MAX, '').replace(ANSI_ESCAPE, '');
 }
 
 function count(value: unknown): number | undefined {
@@ -474,21 +475,22 @@ function wideRow(
   theme: Theme,
   now: number,
 ): string {
-  let left = `${color(theme, 'accent', AGENT_ICON)} ${color(theme, 'accent', row.agent, true)}`;
-  if (row.async) left += `  ${color(theme, 'dim', 'async')}`;
-  if (row.attention) {
-    left += `  ${color(theme, 'warning', `[${ATTENTION_ICON} needs you]`)}`;
-  }
+  const clusterSeparator = ` ${color(theme, 'dim', '⟩')} `;
+  const left = [
+    `${color(theme, 'accent', AGENT_ICON)} ${color(theme, 'accent', row.agent, true)}`,
+    row.async ? color(theme, 'dim', 'async') : '',
+    row.attention ? color(theme, 'warning', `[${ATTENTION_ICON} needs you]`) : '',
+  ]
+    .filter(Boolean)
+    .join(clusterSeparator);
   const classText = row.toolClass
     ? `${color(theme, 'success', CLASS_ICONS[row.toolClass])} ${color(theme, 'muted', row.toolClass)}`
     : '';
-  const withClass = classText
-    ? `${left}${' '.repeat(Math.max(2, CLASS_COLUMN - visibleWidth(left)))}${classText}`
-    : left;
+  const withClass = classText ? `${left}${clusterSeparator}${classText}` : left;
 
   // The trail yields from its front (turn, tools, tokens, elapsed, model,
-  // effort) before the class, and the class before the agent; `+N` is never
-  // dropped.
+  // effort) before the class leaves the left cluster — whole, its chevron
+  // with it — and the class before the agent; `+N` is never dropped.
   const separator = ` ${color(theme, 'dim', '›')} `;
   const plus = overflow > 0 ? color(theme, 'dim', `+${overflow}`) : '';
   const elapsed = elapsedText(row, now);

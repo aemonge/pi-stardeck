@@ -17,19 +17,20 @@ composition, Vim command handling, and responsive operational telemetry in one p
 ──────────────────────────────────────────────────────────────────────────────
 󰆧 󰓦 󱁉 󰒘 ⟩ Stabilize runtime and focus in the cockpit              󰚩 Opus › high ⟩ 󰾆 38% › 󰎞 2 ⟩ 󰃰 42%
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 scout  async        󰗚 reading                turn 2 › 4 tools › 󰆆 22.3K › 0:41 › opus › high
+󰚩 scout ⟩ async ⟩ 󰗚 reading                    turn 2 › 4 tools › 󰆆 22.3K › 0:41 › opus › high
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+🔔 WARN  galactica-status · openspec refresh failed; previous status is retained
 🔔 graphify active · report available · update recommended
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰴻 ~/projects/example ⟩ main › +0 ~1 ?1       󰅙 1 › 󰱱 2 ⟩ /pi-status ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
+󰴻 ~/projects/example ⟩ main › +0 ~1 ?1                           1 ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
 ──────────────────────────────────────────────────────────────────────────────   ◀── Pi's own editor border; below it the prompt, whose bottom border carries the working line:
 ── ⠦ Working (sub-agents) ────────────────────────────────────────────────── INSERT ─
 ```
 
 The deck is one framed block above the editor: a solid rule in the thinking color
 on top, Pi's own editor border below, the subject line first, then the fleet band
-and the warning band — each closed by its own dotted rule and absent when empty —
-and the identity row last. Nothing sits behind a toggle: the engine cluster and
+and the warning band — `/pi-status` conditions above the deck's own notices — each
+closed by its own dotted rule and absent when empty — and the identity row last. Nothing sits behind a toggle: the engine cluster and
 the machine tail are always on, the Human-owned subject and the identity row never
 yield to them, and a long subject wraps before it truncates. Telemetry tiles read
 by meaning, each through its own theme key — context `success`, quota windows
@@ -47,9 +48,9 @@ The package composes bounded modules in dependency-safe order:
 
 With [pi-subagents](https://www.npmjs.com/package/pi-subagents) installed, its
 running children appear in the fleet band under the subject line — one row per
-child, by name, with the tool class in flight, turn and tool counts, tokens,
-elapsed time, model and effort (whatever that package reports; the deck paints it
-and never times it) — and the `[󰱱 needs you]` bracket when a child asks for you.
+child: one left cluster — its name, `async`, the tool class in flight — and the `[󰱱 needs you]` bracket when a child asks for you, joined by dim `⟩`; turn and tool counts,
+tokens, elapsed time, model and effort trail at the row's right end (whatever that
+package reports; the deck paints it and never times it).
 Rows come from that package's documented host contract (its in-process `status`
 snapshot and fleet records); prompts, tool arguments, run ids, and child output
 never reach the deck, and the deck fails soft without the package. To make the

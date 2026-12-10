@@ -7,11 +7,12 @@ through Pi's supported widget and event APIs.
 ────────────────────────────────────────────────────────────────────────
 󰆧 󰓦 󱁉 󰒘 ⟩ Stabilize runtime and focus in the cockpit              󰚩 Opus › high ⟩ 󰆆 38% › 󰎞 2 ⟩ 󰃰 42%
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰚩 scout  async        󰗚 reading                turn 2 › 4 tools › 󰆆 22.3K › 0:41 › opus › high
+󰚩 scout ⟩ async ⟩ 󰗚 reading                    turn 2 › 4 tools › 󰆆 22.3K › 0:41 › opus › high
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
+🔔 WARN  galactica-status · openspec refresh failed; previous status is retained
 🔔 graphify active · report available · update recommended
 ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈
-󰴻 ~/projects/example ⟩ main › +0 ~1 ?1       󰅙 1 › 󰱱 2 ⟩ /pi-status ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
+󰴻 ~/projects/example ⟩ main › +0 ~1 ?1                           1 ⟩ 󰈸 3% › 󰘚 268M › 3/3 ⟩ 󰜦 $5.16
 ────────────────────────────────────────────────────────────────────────
 ```
 
@@ -22,9 +23,10 @@ nothing sits behind a toggle:
    engine cluster closes the right end: model › thinking ⟩ context › compactions ⟩ quota.
 2. **Fleet band** — only while `pi-subagents` has live children: one row per running
    child, closed by its own dotted rule.
-3. **Warning band** — only while there is something to say: the aggregated notices as one
-   row, closed by its own dotted rule.
-4. **Identity line** — the project path and Git segment; the severity alert (with `/pi-status`)
+3. **Warning band** — only while there is something to say: one bell line per `/pi-status`
+   condition (errors first), then the aggregated notices as one row, closed by its own
+   dotted rule.
+4. **Identity line** — the project path and Git segment; the severity alert
    and the machine tail close the right end: CPU › memory › MCP › cost, after the coding
    window's flame when the footer reports quota windows.
 
@@ -41,10 +43,11 @@ hue stays yours to retune in the theme.
 ## Fleet rows
 
 With [pi-subagents](https://www.npmjs.com/package/pi-subagents) installed, each running
-child renders as one row — agent name, the tool class in flight (`reading`, `grepping`,
-`bash`, `editing`), turn and tool counts, tokens, elapsed time, model and effort — whatever
-that package reports; the deck paints it and never times it — and `[needs you]` when a
-child asks for the Human. Rows come from that package's documented host contract: its fleet
+child renders as one row — a left cluster of agent name, `async`, the tool class in flight
+(`reading`, `grepping`, `bash`, `editing`) and `[needs you]` when a child asks for the
+Human, joined by dim `⟩`, with turn and tool counts, tokens, elapsed time, model and effort
+trailing at the row's right end — whatever that package reports; the deck paints it and
+never times it. Rows come from that package's documented host contract: its fleet
 records name the rows, its status snapshot enriches them, and its events trigger coalesced
 reads. Prompts, tool arguments, run ids, and child output never reach the deck, and an
 anonymous lane never renders. Rows on screen carry a lease — 30 seconds after the last
@@ -66,7 +69,7 @@ both ends of the row. Git branch and state follow a blue minor `›`. Outside a 
 one dim `›  (no Git)` state fills the slot and yields first on narrow terminals.
 Slash-prefixed branches collapse the prefix to its initial and cap at 30 cells with
 `...`. When `DEVBOX_PROJECT_ROOT` is present the path begins with the boxed Devbox
-marker `[󰆧] `, never the variable's value. Companion extensions surface as leading
+marker `[󰆧]`, never the variable's value. Companion extensions surface as leading
 chips on line 1; MCP availability rides the machine tail as `healthy/total`, fed only
 by the live `pi-mcp-adapter/status/v1` feed — availability telemetry, not a tool-call
 counter. Neovim LSP inventory is neither collected nor shown: it does not establish an
@@ -75,9 +78,10 @@ agent-usable capability.
 ## Bounded vocabulary
 
 Every slot is bounded, sanitized display vocabulary: ANSI escapes and control characters
-are stripped, whitespace is normalized, and lengths are capped in code points. No message
-content, thinking, reasoning, prompts, tool arguments, or child-agent output enters the
-widget. The `galactica-status:header` protocol publishes selection (exact OpenSpec Task,
+are stripped, whitespace is normalized, and lengths are capped in code points — the
+fleet agent and effort labels in display cells (40). No message content, thinking,
+reasoning, prompts, tool arguments, or child-agent output enters the widget. The
+`galactica-status:header` protocol publishes selection (exact OpenSpec Task,
 then Session Work, otherwise `null`) and a controlled suggestion enum — never generated
 prose; the deck renders the subject from it and nothing else. The room aim
 (`openspec/.focus`) is read by the status provider on every refresh and published as-is;

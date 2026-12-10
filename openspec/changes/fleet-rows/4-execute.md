@@ -569,3 +569,43 @@ re-verified against the code before deletion.
   the same `ALLOW PI CONFIG` (Human: `#6b56b9` and `#5c5ca8` read "too
   strong" / "not dark" — "that did the trick" on `#4e3a7a`). Test
   RED→GREEN: one key pinned per tile.
+
+## Round 13 (Human, 2026-12-10): no center column, a count without a hint, warnings named in the band
+
+- Direction (Human: "No center content, just left or right" · "Warnings have
+  their proper place"; option A chosen over pasting the whole `/pi-status`
+  report): the fleet row's tool class leaves its center column, the identity
+  row drops `⟩ /pi-status`, and the warning band carries the condition texts
+  themselves.
+- Design: `wideRow` builds one left cluster joined by a dim `⟩` — agent,
+  `async`, `[󰱱 needs you]`, class — and `CLASS_COLUMN` is deleted; the trail
+  stays right and the yield order is unchanged (trail front → whole class →
+  whole trail → head truncates). `statusAlertTile` renders the counts alone,
+  then one merged count. The deck's `PiStatusSnapshot` gains bounded
+  `conditions` (exact severity, source ≤ 64, summary ≤ 240, errors sorted
+  first on arrival order, at most four; the key only when non-empty), and
+  `renderWarningLine` renders one bell line per condition in `/pi-status`
+  wording before the notices line — byte-identical without conditions. `·`
+  is trimmed on the band's lines only: `fitWithoutDanglingSeparator` takes
+  the separator set (default `›⟩`) because the subject's own dot is Human
+  text ("line 2 is sacred").
+- Ruling (worker escalation, detached for intercom): the sweep "no width from
+  80 to 160 leaves a cluster chevron dangling" could never fail — `label()`
+  capped the agent at 40 code points, so a wide-glyph name (80 cells) let
+  `fit`'s cut land after a chevron. Capped by cells instead:
+  `truncateToWidth(cleaned, AGENT_MAX, '')` with the appended reset stripped
+  (pi-tui adds `\u001b[0m` when it truncates). Widest cluster 79 cells, inside
+  `FLEET_COMPACT_WIDTH` 80 — raise one, raise the other.
+- Steps: `worker` RED→GREEN per change (row → alert → band), one follow-up
+  pass for the cell cap, one for the review minors; `reviewer` on the whole
+  diff: 0 critical, 0 important, 7 minor — four taken (band-only `·` trim,
+  stale test bound, coupling comment, README wording), three declined
+  (unreachable head cut, never-emitted empty source/summary, the preview
+  script's old narration). Gates: fleet 191/191, status 111, footer 28, vim
+  37, tooling 45; `check:package` PASS (70 files); `check:composition` PASS;
+  `check:baseline` → `--write` → PASS (92 / 87).
+- Human live validation 2026-12-10: "VALID". Round 12's wide-row mock and
+  the `/pi-status` hint are superseded by this round;
+  `docs/assets/pi-stardeck.gif` still shows them until the tape is
+  re-recorded (Human-owned).
+- Not ours: `/pi-status` the command and its report; pi-subagents.
