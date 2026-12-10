@@ -493,3 +493,221 @@ test('the deck publishes the fleet-live signal on flips only — foreground and 
   }
   await new Promise((resolve) => setImmediate(resolve));
 });
+
+// pi-subagents' ping reply (its docs/extension-api.md) names the events it
+// advertises — the handshake the fleet feed fails soft without.
+const PI_SUBAGENTS_EVENTS = {
+  ready: 'subagents:rpc:v1:ready',
+  request: 'subagents:rpc:v1:request',
+  replyPrefix: 'subagents:rpc:v1:reply:',
+  asyncComplete: 'subagent:async-complete',
+  asyncStarted: 'subagent:async-started',
+  childStatus: 'subagent:child-status',
+  processTerminal: 'subagent:process-terminal',
+  jobsChanged: 'subagent:jobs-changed',
+};
+// A status snapshot with nothing running.
+const IDLE_STATUS = {
+  fleet: { version: 1, entries: [], totalActive: 0, omitted: 0 },
+  asyncSnapshot: { runs: [] },
+};
+// pi-subagents' host-facing lifecycle: a foreground child's terminal exit,
+// a detached child's included (docs/observability.md).
+const FOREGROUND_EXIT = {
+  id: 'run-1',
+  status: 'completed',
+  agent: 'worker',
+  description: '',
+  mode: 'foreground',
+  success: true,
+};
+
+// The deck on a fake Pi. The feed speaks only through `pi.events`, so the
+// test answers its documented RPC envelope and reads its signals off the same
+// bus.
+const startFleetDeck = () => {
+  const handlers = new Map<string, Array<(event: unknown, ctx?: unknown) => void>>();
+  const sharedHandlers = new Map<string, Array<(message: unknown) => void>>();
+  const emitted: Array<{ channel: string; message: unknown }> = [];
+  const pi = {
+    events: {
+      on(channel: string, handler: (message: unknown) => void) {
+        const current = sharedHandlers.get(channel) ?? [];
+        current.push(handler);
+        sharedHandlers.set(channel, current);
+        return () => {};
+      },
+      emit(channel: string, message: unknown) {
+        emitted.push({ channel, message });
+        for (const handler of sharedHandlers.get(channel) ?? []) handler(message);
+      },
+    },
+    on(name: string, handler: (event: unknown, ctx?: unknown) => void) {
+      const current = handlers.get(name) ?? [];
+      current.push(handler);
+      handlers.set(name, current);
+    },
+    registerCommand() {},
+    exec: async () => ({ code: 1, stdout: '', stderr: '' }),
+    getThinkingLevel: () => 'high',
+  };
+  const ctx = {
+    mode: 'tui',
+    hasUI: true,
+    cwd: '/tmp/project',
+    model: { name: 'Test Model', contextWindow: 100_000 },
+    getContextUsage: () => ({ percent: 25, tokens: 25_000 }),
+    sessionManager: {
+      getBranch: () => [],
+      getSessionId: () => '01a157fd-382e-72a8-ba81-26a10cf103ef',
+    },
+    ui: {
+      setWorkingVisible() {},
+      setFooter() {},
+      setWidget() {},
+    },
+  };
+  galacticaContextHeader(pi as never);
+  handlers.get('session_start')?.[0]?.({}, ctx);
+  const requests = (method: string) =>
+    emitted.filter(
+      ({ channel, message }) =>
+        channel === 'subagents:rpc:v1:request' &&
+        (message as { method?: string }).method === method,
+    );
+  return {
+    pi,
+    requests,
+    // pi-subagents' documented RPC: answer the latest `method` request.
+    reply(method: string, data: unknown): void {
+      const requestId = (
+        requests(method).at(-1)?.message as { requestId?: string } | undefined
+      )?.requestId;
+      assert.ok(requestId, `a ${method} request was sent`);
+      for (const handler of sharedHandlers.get(`subagents:rpc:v1:reply:${requestId}`) ??
+        []) {
+        handler({ version: 1, requestId, success: true, data });
+      }
+    },
+    live: () =>
+      emitted
+        .filter(({ channel }) => channel === FLEET_LIVE_CHANNEL)
+        .map(({ message }) => message),
+    // A Pi tool event, delivered to every handler the deck registered.
+    toolEvent(name: string, event: unknown): void {
+      for (const handler of handlers.get(name) ?? []) handler(event);
+    },
+    // The feed coalesces bursts (250 ms) before it reads the status.
+    settleFeed: () => new Promise((resolve) => setTimeout(resolve, 320)),
+    // Belongs in a `finally`: a skipped shutdown leaks the activity ticker
+    // and hangs the runner.
+    stop: () => handlers.get('session_shutdown')?.[0]?.({}),
+  };
+};
+
+test('a child detached when its subagent call ends comes back live through a status re-read', async () => {
+  const deck = startFleetDeck();
+  try {
+    // The handshake's own read settles idle before the call under test ends.
+    deck.reply('ping', { events: PI_SUBAGENTS_EVENTS });
+    await deck.settleFeed();
+    deck.reply('status', IDLE_STATUS);
+    deck.toolEvent('tool_execution_update', {
+      toolName: 'subagent',
+      toolCallId: 'call-1',
+      partialResult: {
+        details: { progress: [{ agent: 'worker', status: 'running' }] },
+      },
+    });
+    deck.toolEvent('tool_execution_end', {
+      toolName: 'subagent',
+      toolCallId: 'call-1',
+      isError: false,
+    });
+    await deck.settleFeed();
+    assert.equal(
+      deck.requests('status').length,
+      2,
+      'the handshake read, then one more when the call ends — its child may have detached',
+    );
+    // pi-subagents keeps a detached child under its foreground control: the
+    // untargeted status still lists it until it exits.
+    deck.reply('status', {
+      fleet: {
+        version: 1,
+        entries: [{ key: 'fleet-1', agent: 'worker', startedAt: 1_767_225_600_000 }],
+        totalActive: 1,
+        omitted: 0,
+      },
+      asyncSnapshot: { runs: [] },
+    });
+    assert.deepEqual(
+      deck.live(),
+      [
+        { protocol: 1, live: true },
+        { protocol: 1, live: false },
+        { protocol: 1, live: true },
+      ],
+      'live while the call runs, dropped when it ends, live again on the re-read',
+    );
+  } finally {
+    deck.stop();
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('a foreground lifecycle event re-reads the fleet status', async () => {
+  const deck = startFleetDeck();
+  try {
+    deck.reply('ping', { events: PI_SUBAGENTS_EVENTS });
+    await deck.settleFeed();
+    deck.reply('status', IDLE_STATUS);
+    deck.pi.events.emit('task:subagent:lifecycle', FOREGROUND_EXIT);
+    await deck.settleFeed();
+    assert.equal(
+      deck.requests('status').length,
+      2,
+      'the handshake read, then one more for the foreground lifecycle event',
+    );
+  } finally {
+    deck.stop();
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('without a pi-subagents handshake a subagent call end and a lifecycle event schedule no status read', async () => {
+  const deck = startFleetDeck();
+  try {
+    assert.equal(deck.requests('ping').length, 1, 'the feed pinged; nobody answered');
+    deck.toolEvent('tool_execution_update', {
+      toolName: 'subagent',
+      toolCallId: 'call-1',
+      partialResult: {
+        details: { progress: [{ agent: 'worker', status: 'running' }] },
+      },
+    });
+    deck.toolEvent('tool_execution_end', {
+      toolName: 'subagent',
+      toolCallId: 'call-1',
+      isError: false,
+    });
+    deck.pi.events.emit('task:subagent:lifecycle', FOREGROUND_EXIT);
+    await deck.settleFeed();
+    assert.deepEqual(
+      deck.live(),
+      [
+        { protocol: 1, live: true },
+        { protocol: 1, live: false },
+      ],
+      'the foreground child ran and its call ended',
+    );
+    assert.deepEqual(
+      deck.requests('status'),
+      [],
+      'no handshake, no status read — an unanswered read ends in a stale warning',
+    );
+  } finally {
+    deck.stop();
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+});

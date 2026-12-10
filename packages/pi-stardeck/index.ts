@@ -53,11 +53,15 @@ import {
 
 const WIDGET_KEY = 'galactica.work-identity';
 const PI_STATUS_SOURCE_CHANNEL = 'pi-stardeck:status-source/v1';
-// pi-subagents in-process RPC (its docs/extension-api.md). The feed speaks
-// only this contract; nothing else about pi-subagents is assumed.
+// pi-subagents in-process RPC (its docs/extension-api.md). Nothing about
+// pi-subagents is assumed beyond this contract and the one nudge noted below.
 const SUBAGENTS_RPC_READY = 'subagents:rpc:v1:ready';
 const SUBAGENTS_RPC_REQUEST = 'subagents:rpc:v1:request';
 const SUBAGENTS_RPC_REPLY_PREFIX = 'subagents:rpc:v1:reply:';
+// pi-subagents' documented host-facing lifecycle (docs/observability.md) —
+// the one non-RPC nudge the feed takes, and only once pi-subagents answered
+// the handshake; the reply, never the event, is read.
+const SUBAGENT_LIFECYCLE_EVENT = 'task:subagent:lifecycle';
 const FLEET_STATUS_COALESCE_MS = 250;
 const FLEET_RPC_TIMEOUT_MS = 1_000;
 // Rows survive a missed reply; they do not survive this many ms without
@@ -345,6 +349,8 @@ export default function galacticaContextHeader(
       for (const name of names) {
         fleetStops.push(pi.events.on(name, scheduleFleetStatus));
       }
+      // Not advertised in the ping reply: pi-subagents documents it by name.
+      fleetStops.push(pi.events.on(SUBAGENT_LIFECYCLE_EVENT, scheduleFleetStatus));
     }
     scheduleFleetStatus();
   };
@@ -674,6 +680,9 @@ export default function galacticaContextHeader(
     if (event.toolName === 'subagent' && fleetForeground.delete(event.toolCallId)) {
       publishFleetLive();
       requestRender?.();
+      // A detached child outlives its call: pi-subagents still lists it, and
+      // only an authoritative re-read brings its rows back — if it answered.
+      if (fleetEventsSubscribed) scheduleFleetStatus();
     }
     if (shouldRefreshGitAfterTool(event.toolName, event.isError)) {
       void refreshGit();

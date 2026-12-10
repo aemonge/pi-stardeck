@@ -52,8 +52,8 @@ The composed modules currently coordinate through:
   deck stopped consuming them when the activity row retired;
 - `pi-mcp-adapter/status/v1` — optional MCP availability.
 - `subagents:rpc:v1:*` (pi-subagents, external) — optional fleet feed: `ping`
-  handshake, coalesced `status` reads, and the event names it advertises; no
-  package, no rows.
+  handshake, coalesced `status` reads, and the event names it advertises, plus
+  `task:subagent:lifecycle` (a re-read nudge); no package, no rows.
 
 These channels are compatibility boundaries. Consolidation may centralize their types
 but must not silently change semantics or permit sensitive payloads. Selection is an

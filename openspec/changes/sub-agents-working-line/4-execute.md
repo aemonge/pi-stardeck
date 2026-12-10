@@ -64,3 +64,32 @@ reason; the main session reviewed its own diff.
 3. Without pi-subagents (or no children): the line is exactly as before.
 4. Narrow terminal (< ~27 columns): `⠦ Working` alone, as Pi's own indicator
    degrades; below that, the lone spinner.
+
+## Fix (Human report 2026-12-10): a detached child stays live
+
+- Finding: a child detached for intercom coordination outlives its
+  `subagent` tool call — the call returns early ("Detached for intercom
+  coordination…") while the child keeps running. The deck bound a foreground
+  child to that call: rows deleted on `tool_execution_end`, `fleet-live`
+  flipped false, the band kept only the warning row, and the working line
+  dropped `Working (sub-agents)`. None of the five handshake events fire for
+  a foreground-only child, and the 30 s lease only runs while rows are shown,
+  so nothing re-read. The `🔔 graphify …` row was a red herring: the deck's
+  own warning band, two rows tall.
+- Final: `tool_execution_end` schedules one coalesced `status` re-read when a
+  `subagent` call's foreground rows are deleted; the feed also re-reads on
+  `task:subagent:lifecycle` (a detached child's exit included), subscribed
+  once inside `onFleetHandshake`. Both gated on `fleetEventsSubscribed` — an
+  ungated read with no RPC bridge ends in a permanent false "stale (lease
+  expired)" warning (reviewer finding, fixed before hand-off). The untargeted
+  `status` reply keeps a detached child in `fleet.entries[]` until
+  `onDetachedExit`; its row returns `async`-tagged. `docs/architecture.md`
+  names the new seam.
+- TDD (`packages/pi-stardeck/test/surface.test.ts`): three tests on the
+  public surface — dip-and-recovery at detach (`[true, false, true]`), the
+  lifecycle re-read, and "no handshake, no read"; each red first.
+- Gates: `format:check` clean · `lint` clean · `typecheck` exit 0 ·
+  `test:stardeck` 181/181 · `npm test` 402/402 · `check:baseline` →
+  `--write` → PASS (92 / 87).
+- Human live check 2026-12-10: foreground child row and `Working (sub-agents)`
+  confirmed on screen (manual check 1); checks 2–4 not reported.
