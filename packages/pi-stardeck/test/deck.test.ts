@@ -2087,3 +2087,43 @@ test('round 12: telemetry tiles wear their own hues — context green, quota amb
   renderHeaderDeck(state, 160, theme as never);
   assert.ok(has('error', '2/3'), 'degraded mcp wears error');
 });
+
+test('the lazy-packages chip is absent while its state is unset', () => {
+  const line1 =
+    renderHeaderDeck(fixture(), 120, plainTheme as never).map(plain)[0] ?? '';
+  assert.doesNotMatch(line1, /\u{F0431}/u);
+});
+
+test('lazy-packages chip color encodes state: green loading, blue loaded, amber errors', () => {
+  const seen: Array<{ color: string; text: string }> = [];
+  const spyTheme = {
+    fg: (semantic: string, text: string) => {
+      seen.push({ color: semantic, text });
+      return text;
+    },
+    bold: (text: string) => text,
+  } as never;
+  const expected = {
+    loading: 'success',
+    loaded: 'accent',
+    errors: 'warning',
+  } as const;
+  for (const [state, color] of Object.entries(expected)) {
+    seen.length = 0;
+    const deck = fixture();
+    deck.lazyPackages = state as keyof typeof expected;
+    const line1 = renderHeaderDeck(deck, 120, spyTheme).map(plain)[0] ?? '';
+    assert.match(
+      line1,
+      /^\u{F01A7} \u{F04E6} \u{F1049} \u{F0498} \u{F0431} \u{27E9} /u,
+    );
+    assert.equal(seen.find((entry) => entry.text === '\u{F0431}')?.color, color);
+  }
+});
+
+test('the lazy-packages chip survives a narrow width', () => {
+  const deck = fixture();
+  deck.lazyPackages = 'loaded';
+  const line1 = renderHeaderDeck(deck, 60, plainTheme as never).map(plain)[0] ?? '';
+  assert.match(line1, /\u{F0498} \u{F0431} \u{27E9}/u);
+});

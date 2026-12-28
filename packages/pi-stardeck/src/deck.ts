@@ -8,6 +8,7 @@ import type {
   HeaderSnapshot,
   PiStatusSnapshot,
 } from './gauge.ts';
+import type { LazyPackagesState } from './lazy-packages.ts';
 import type { ResourceTelemetry } from './process-resources.ts';
 import { formatDeckCountdown } from './gauge.ts';
 import { renderFleetRows, type FleetRow } from './fleet.ts';
@@ -29,6 +30,8 @@ export interface HeaderDeckState {
   mcp: McpCapability | null;
   /** Live pi-subagents rows (fleet-rows); absent or empty adds no pixels. */
   fleet?: FleetRow[];
+  /** Lazy package layer (pi-lazy-packages); absent adds no chip. */
+  lazyPackages?: LazyPackagesState;
 }
 
 const ANSI_ESCAPE = new RegExp(
@@ -300,6 +303,12 @@ const KNOWN_COMPANION_ICONS: ReadonlyArray<CompanionSpec> = [
   { keys: ['graphify'], icons: ['\u{F1049}'] },
   { keys: ['appa', 'openappa'], icons: ['\u{F0498}'] },
 ];
+const LAZY_PACKAGES_ICON = '\u{F0431}';
+const LAZY_PACKAGES_COLOR: Record<LazyPackagesState, string> = {
+  loading: 'success',
+  loaded: 'accent',
+  errors: 'warning',
+};
 
 // Severity-shaped chips: shape is the grayscale-proof channel — [] wraps
 // error-or-off, () wraps degraded, bare is healthy — while color keeps the
@@ -338,7 +347,8 @@ function renderChip(
 }
 
 function identityCluster(state: HeaderDeckState, theme: Theme): string {
-  // Line-1 corner identity: devbox lead chip, then the companion chips.
+  // Line-1 corner identity: devbox lead chip, then the companion chips, then
+  // the lazy-packages chip.
   // Returns the assembled text plus whether the last chip is bare — bare
   // chips keep the wide gap to their right (0.7.1 amendment: the major
   // separator rides double-spaced after a bare trailing chip, matching
@@ -371,6 +381,15 @@ function identityCluster(state: HeaderDeckState, theme: Theme): string {
       ),
     );
   }
+  if (state.lazyPackages)
+    parts.push(
+      renderChip(
+        theme,
+        'healthy',
+        LAZY_PACKAGES_COLOR[state.lazyPackages],
+        LAZY_PACKAGES_ICON,
+      ),
+    );
   // Uniform single-cell icons: plain single-space join, single gap
   return parts.join(' ');
 }

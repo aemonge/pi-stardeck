@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { after } from 'node:test';
 
 import galacticaContextHeader, { installEmptyDeckFooter } from '../index.ts';
 import { FLEET_LIVE_CHANNEL } from '../src/gauge.ts';
@@ -750,4 +750,127 @@ test('without a pi-subagents handshake a subagent call end and a lifecycle event
     deck.stop();
   }
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+function plain(text: string): string {
+  return text.replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, '');
+}
+
+// Every deck whose session started. A skipped shutdown leaks the activity
+// ticker and hangs the runner, so the file shuts them all down on its way out.
+const startedDecks: Array<{ fire(name: string, event: unknown): void }> = [];
+after(() => {
+  for (const deck of startedDecks) deck.fire('session_shutdown', {});
+});
+
+// The deck on the editor surface, under a fake Pi whose settings accessor
+// answers `settingsOrAbsent` — `undefined` leaves the accessor off entirely.
+const startDeck = (settingsOrAbsent: Record<string, unknown> | undefined) => {
+  const handlers = new Map<string, Array<(event: unknown, ctx?: unknown) => void>>();
+  const renderers: Array<((width: number, theme: unknown) => string[]) | null> = [];
+  const seen: Array<{ color: string; text: string }> = [];
+  const spyTheme = {
+    fg: (color: string, text: string) => {
+      seen.push({ color, text });
+      return text;
+    },
+    bold: (text: string) => text,
+  };
+  const pi = {
+    events: {
+      on: () => () => {},
+      emit() {},
+    },
+    on(name: string, handler: (event: unknown, ctx?: unknown) => void) {
+      const current = handlers.get(name) ?? [];
+      current.push(handler);
+      handlers.set(name, current);
+    },
+    registerCommand() {},
+    exec: async () => ({ code: 1, stdout: '', stderr: '' }),
+    getThinkingLevel: () => 'high',
+    ...(settingsOrAbsent === undefined ? {} : { getSettings: () => settingsOrAbsent }),
+  };
+  const ctx = {
+    mode: 'tui',
+    hasUI: true,
+    cwd: '/tmp/project',
+    model: { name: 'Test Model', contextWindow: 100_000 },
+    getContextUsage: () => ({ percent: 25, tokens: 25_000 }),
+    sessionManager: {
+      getBranch: () => [],
+      getSessionId: () => '01a157fd-382e-72a8-ba81-26a10cf103ef',
+    },
+    ui: {
+      setWorkingVisible() {},
+      setFooter() {},
+      setWidget() {},
+    },
+  };
+  const deckSurface = {
+    setRenderer(renderer: ((width: number, theme: unknown) => string[]) | null) {
+      renderers.push(renderer);
+    },
+    requestRender() {},
+  };
+
+  galacticaContextHeader(pi as never, {
+    surface: 'editor-deck',
+    deckSurface: deckSurface as never,
+  });
+  const deck = {
+    seen,
+    start(ctxOverrides: Record<string, unknown> = {}) {
+      // Recorded before the handler runs: a start that throws still shuts down.
+      startedDecks.push(deck);
+      handlers.get('session_start')?.[0]?.({}, { ...ctx, ...ctxOverrides });
+    },
+    // A Pi event, delivered to every handler the deck registered.
+    fire(name: string, event: unknown): void {
+      for (const handler of handlers.get(name) ?? []) handler(event);
+    },
+    // The captured deck renderer at 120 cells, through a theme that records
+    // every color it asks for.
+    render(): string[] {
+      seen.length = 0;
+      const renderer = renderers.at(-1);
+      assert.equal(typeof renderer, 'function');
+      return renderer?.(120, spyTheme) ?? [];
+    },
+  };
+  return deck;
+};
+
+const puzzle = (lines: string[]) =>
+  lines.some((line) => plain(line).includes('\u{F0431}'));
+const puzzleColor = (seen: Array<{ color: string; text: string }>) =>
+  seen.find((entry) => entry.text === '\u{F0431}')?.color;
+
+test('the lazy-packages chip goes green on session_start and blue on resources_discover', () => {
+  const deck = startDeck({ lazyPackages: ['pi-lazy-packages'] });
+  deck.start();
+  assert.equal(puzzle(deck.render()), true);
+  assert.equal(puzzleColor(deck.seen), 'success');
+  deck.fire('resources_discover', { cwd: '/repo', reason: 'startup' });
+  deck.render();
+  assert.equal(puzzleColor(deck.seen), 'accent');
+});
+
+test('no settings accessor: the chip stays silent', () => {
+  const deck = startDeck(undefined);
+  deck.start();
+  deck.fire('resources_discover', { cwd: '/repo', reason: 'startup' });
+  assert.equal(puzzle(deck.render()), false);
+});
+
+test('no configured lazy packages: the chip stays silent', () => {
+  const deck = startDeck({});
+  deck.start();
+  deck.fire('resources_discover', { cwd: '/repo', reason: 'startup' });
+  assert.equal(puzzle(deck.render()), false);
+});
+
+test('session_start without a UI neither throws nor renders a chip', () => {
+  const deck = startDeck({ lazyPackages: ['pi-lazy-packages'] });
+  assert.doesNotThrow(() => deck.start({ hasUI: false }));
 });

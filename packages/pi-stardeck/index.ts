@@ -50,6 +50,12 @@ import {
   parseFleetProgress,
   type FleetRow,
 } from './src/fleet.ts';
+import {
+  LAZY_PACKAGES_STATUS_KEY,
+  lazyPackagesConfigured,
+  reduceLazyPackages,
+  type LazyPackagesState,
+} from './src/lazy-packages.ts';
 
 const WIDGET_KEY = 'galactica.work-identity';
 const PI_STATUS_SOURCE_CHANNEL = 'pi-stardeck:status-source/v1';
@@ -134,6 +140,14 @@ export function installEmptyDeckFooter(
   return () => ctx.ui.setFooter(undefined);
 }
 
+function readSettings(pi: ExtensionAPI): Record<string, unknown> | undefined {
+  // SAFETY: `pi.getSettings()` is on the live Pi 1.12.0 runtime but not in the
+  // vendored 0.84.4 types — optional, so a runtime without it reads undefined.
+  return (
+    pi as unknown as { getSettings?: () => Record<string, unknown> }
+  ).getSettings?.();
+}
+
 export default function galacticaContextHeader(
   pi: ExtensionAPI,
   options: ContextHeaderOptions = {},
@@ -162,6 +176,7 @@ export default function galacticaContextHeader(
   let mcpCapability: McpCapability | null = null;
   let footerTelemetry: FooterTelemetrySnapshot | undefined;
   let piStatus: PiStatusSnapshot | undefined;
+  let lazyPackages: LazyPackagesState | undefined;
   let nativeStatusBridgeAvailable = true;
   // Fleet rows (fleet-rows): async rows come from pi-subagents' status
   // snapshot; foreground children from the `subagent` tool's live progress.
@@ -537,6 +552,10 @@ export default function galacticaContextHeader(
     mcpCapability = null;
     footerTelemetry = undefined;
     piStatus = undefined;
+    lazyPackages = reduceLazyPackages(undefined, {
+      type: 'session_start',
+      configured: lazyPackagesConfigured(readSettings(pi)),
+    });
     nativeStatusBridgeAvailable = true;
     resourceRefreshInFlight = false;
     previousResourceSample = undefined;
@@ -548,6 +567,14 @@ export default function galacticaContextHeader(
     clearFooter = installEmptyDeckFooter(
       ctx,
       (statuses) => {
+        const next = reduceLazyPackages(lazyPackages, {
+          type: 'status',
+          text: statuses.find((item) => item.key === LAZY_PACKAGES_STATUS_KEY)?.text,
+        });
+        if (next !== lazyPackages) {
+          lazyPackages = next;
+          requestRender?.();
+        }
         pi.events.emit(PI_NATIVE_STATUS_CHANNEL, {
           protocol: 1,
           type: 'snapshot',
@@ -594,6 +621,7 @@ export default function galacticaContextHeader(
         ...(latestResourceTelemetry ? { resources: latestResourceTelemetry } : {}),
         ...(footerTelemetry ? { footerTelemetry } : {}),
         ...(piStatus ? { piStatus } : {}),
+        ...(lazyPackages ? { lazyPackages } : {}),
         mcp: mcpCapability,
         ...(liveFleet.length > 0 ? { fleet: liveFleet } : {}),
       };
@@ -652,6 +680,10 @@ export default function galacticaContextHeader(
     requestRender?.();
   });
   pi.on('session_compact', () => {
+    requestRender?.();
+  });
+  pi.on('resources_discover', () => {
+    lazyPackages = reduceLazyPackages(lazyPackages, { type: 'resources_discover' });
     requestRender?.();
   });
 
